@@ -1,0 +1,39 @@
+# A learning-rate sweep you can run with no API key and no GPU.
+# The "scripted" LLM plans it deterministically; swap to gemini-sweep.yaml for a real model.
+name: toy-lr-sweep
+goal: >
+  Find the learning rate with the best validation accuracy. Try every value in
+  the grid with two seeds, then publish a short report with a ranked table.
+
+tools:
+  run_script:
+    scripts:
+      train:
+        command: [python3, toy_train.py]
+        params:
+          lr: number
+          seed: integer
+  summarize_results: {}
+  publish_report:
+    outputDir: reports
+
+# Tools listed here wait for a person to approve them (dashboard or `purrsist approve`).
+approval: [publish_report]
+
+budgets:
+  maxSteps: 10
+  maxTokens: 100000
+  toolTimeoutSeconds: 600
+  maxRetriesPerTool: 2
+  retryBackoffMillis: [500, 2000]
+  approvalPollMillis: 1000
+
+llm:
+  provider: scripted
+  sweep:
+    script: train
+    metric: val_acc
+    reportTitle: Learning-rate sweep
+    grid:
+      lr: [0.0003, 0.001, 0.003, 0.01, 0.03, 0.5]
+      seed: [1, 2]

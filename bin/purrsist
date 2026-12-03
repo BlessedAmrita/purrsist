@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# Runs Purrsist from wherever this folder is. Make it a command once:
+#   mkdir -p ~/.local/bin && ln -sf "$PWD/bin/purrsist" ~/.local/bin/purrsist
+# (~/.local/bin is on PATH by default on Ubuntu; open a new terminal afterwards.)
+set -euo pipefail
+here="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
+jar="$here/../target/purrsist.jar"
+if [ ! -f "$jar" ]; then
+  echo "purrsist: $jar is missing. Build it first: cd \"$(dirname "$here")\" && mvn package" >&2
+  exit 1
+fi
+exec java -jar "$jar" "$@"

@@ -1,0 +1,4 @@
+# Keep Unix line endings even when cloned on Windows, or bin/purrsist stops working.
+* text=auto eol=lf
+*.png binary
+*.woff2 binary

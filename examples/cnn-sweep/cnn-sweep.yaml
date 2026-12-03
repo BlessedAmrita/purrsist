@@ -1,0 +1,37 @@
+# Template: learning-rate sweep for a CNN training script, planned by Gemini.
+# Needs: export GEMINI_API_KEY=...
+name: cnn-lr-sweep
+goal: >
+  Find the learning rate with the best validation accuracy for the CNN training script.
+  Try at least five learning rates between 0.0001 and 0.1, each with seeds 1 and 2,
+  5 epochs each. Then call summarize_results with metric val_acc and publish a short
+  report with a ranked table. List failed runs separately; never treat them as zero.
+
+tools:
+  run_script:
+    scripts:
+      train_cnn:
+        command: [python3, train_cnn_adapter.py]
+        params:
+          lr: number
+          seed: integer
+          epochs: integer
+  summarize_results: {}
+  publish_report:
+    outputDir: reports
+
+approval: [publish_report]
+
+budgets:
+  maxSteps: 12
+  maxTokens: 200000
+  toolTimeoutSeconds: 3600      # one training run may take up to an hour
+  maxRetriesPerTool: 1
+  retryBackoffMillis: [30000]
+  approvalPollMillis: 2000
+
+llm:
+  provider: gemini
+  # Model names change often: check the current list in Google AI Studio.
+  model: gemini-2.5-flash
+  apiKeyEnv: GEMINI_API_KEY

@@ -1,0 +1,36 @@
+# The same sweep, planned by a real Gemini model.
+# Needs:  export GEMINI_API_KEY=...   (never put the key in this file)
+name: gemini-lr-sweep
+goal: >
+  Find the learning rate with the best validation accuracy for the `train` script.
+  Try at least five learning rates between 0.0001 and 0.1, each with seeds 1 and 2.
+  Then call summarize_results with metric val_acc, and publish a short Markdown
+  report with a ranked table. List any failed runs separately, never as zero.
+
+tools:
+  run_script:
+    scripts:
+      train:
+        command: [python3, toy_train.py]
+        params:
+          lr: number
+          seed: integer
+  summarize_results: {}
+  publish_report:
+    outputDir: reports
+
+approval: [publish_report]
+
+budgets:
+  maxSteps: 12
+  maxTokens: 200000
+  toolTimeoutSeconds: 600
+  maxRetriesPerTool: 2
+  retryBackoffMillis: [1000, 5000]
+  approvalPollMillis: 1000
+
+llm:
+  provider: gemini
+  # Model names change often: check the current list in Google AI Studio.
+  model: gemini-2.5-flash
+  apiKeyEnv: GEMINI_API_KEY
