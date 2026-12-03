@@ -10,6 +10,7 @@ bench-results*.md
 .vscode/
 __pycache__/
 tracker-data/
+lab-data/
 
 # Windows adds these when files come from a download
 *:Zone.Identifier

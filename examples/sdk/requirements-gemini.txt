@@ -1,0 +1,2 @@
+purrsist @ git+https://github.com/BlessedAmrita/purrsist#subdirectory=sdk/python
+google-genai>=2.33

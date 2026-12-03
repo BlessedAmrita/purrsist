@@ -1,0 +1,2 @@
+purrsist @ git+https://github.com/BlessedAmrita/purrsist#subdirectory=sdk/python
+openai>=3.63

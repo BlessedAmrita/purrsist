@@ -22,7 +22,9 @@ tools:
 approval: [publish_report]
 
 budgets:
-  maxSteps: 12
+  # Current models often ask for one tool call per step (no parallel calls):
+  # the 10 training runs, summary, report and final answer need about 13 steps.
+  maxSteps: 20
   maxTokens: 200000
   toolTimeoutSeconds: 600
   maxRetriesPerTool: 2
@@ -32,5 +34,5 @@ budgets:
 llm:
   provider: gemini
   # Model names change often: check the current list in Google AI Studio.
-  model: gemini-2.5-flash
+  model: gemini-3.5-flash-lite
   apiKeyEnv: GEMINI_API_KEY

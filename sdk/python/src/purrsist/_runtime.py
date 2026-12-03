@@ -223,6 +223,15 @@ class Run:
             if run.state.finished:
                 run.close()
                 return None
+            request = _control.cancel_request(paths.control)
+            if request is not None:
+                # A person cancelled it while nothing was running it. Record that now, so the
+                # cancelled run never blocks new calls (with other inputs, say).
+                reason = str(request.get("reason", "Cancelled by a person"))
+                run.append("RUN_CANCELLED", {"reason": reason, "by": str(request.get("by", ""))})
+                run.close()
+                _say(f"run {paths.run_id} was cancelled ({reason}); not resuming it")
+                return None
             started = run.state.started
             if started.get("inputs") != inputs:
                 raise InputsChanged(

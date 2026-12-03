@@ -188,3 +188,23 @@ def test_cancel_takes_effect_before_the_next_step(runs: Runs) -> None:
     assert runs.types()[-1] == "RUN_CANCELLED"
     assert cli.main(["--runs-dir", str(runs.root), "cancel", runs.ids()[0]]) == 1, "already finished"
 
+
+
+def test_cancelled_interrupted_run_does_not_block_new_calls(runs: Runs) -> None:
+    @purrsist.step()
+    def s(goal: str) -> str:
+        return goal
+
+    @purrsist.workflow("cancel-stale")
+    def main(goal: str) -> str:
+        s(goal)
+        if goal == "old":
+            raise Crash()
+        return goal
+
+    with pytest.raises(Crash):
+        main("old")
+    old = runs.ids()[0]
+    assert cli.main(["--runs-dir", str(runs.root), "cancel", old]) == 0
+    assert main("new") == "new", "no InputsChanged: the cancelled run is closed first"
+    assert runs.types(old)[-1] == "RUN_CANCELLED"

@@ -34,7 +34,7 @@ budgets:
 # To let a real model plan it, replace this block with:
 #   llm:
 #     provider: gemini
-#     model: gemini-2.5-flash      # check current names in Google AI Studio
+#     model: gemini-3.5-flash-lite      # check current names in Google AI Studio
 # and run `export GEMINI_API_KEY=...` first (the key is never saved anywhere).
 llm:
   provider: scripted
