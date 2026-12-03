@@ -196,3 +196,37 @@ Each trial: up to 3 SIGKILLs of the worker and its script at random moments, the
 
 Baseline (no crash): 8 script executions, 5 LLM calls, 2545 ms.
 Machine: Linux, Java 21.0.13.1, 2 CPUs.
+
+## Python SDK crash benchmark
+
+`python sdk/python/bench/crash_bench.py --trials 100 --seed 1`. This one ran on a different
+machine from the Java numbers above; it is named under the table.
+
+100 trials per loop, seed 1: one SIGKILL at a random moment within a normal run, then the same command again until it finishes.
+
+| | With Purrsist | Without Purrsist |
+|---|---|---|
+| Runs killed (the rest finished before the kill) | 100 | 100 |
+| Every side effect exactly once | 100 of 100 | 26 of 100 |
+| Duplicate tracker rows | 0 | 195 |
+| Duplicate publishes | 0 | 4 |
+| Missing side effects | 0 | 0 |
+| Extra model calls (per kill) | 43 (0.43) | 509 (5.09) |
+| Extra training runs (per kill) | 34 (0.34) | 259 (2.59) |
+| "Run it again?" questions (answered no) | 0 | 0 |
+| Clean run time (median of 3) | 1.45 s | 1.30 s |
+
+Machine: Linux 6.18.33.2-microsoft-standard-WSL2, Python 3.10.12, 6 CPUs.
+
+The loop (`sdk/python/bench/agent_app.py`): 12 model calls (a fixed plan with a delay, so
+every trial costs nothing and does the same work), 5 trainings, 5 tracker rows through a
+step that passes `step_key()` to a tracker that ignores repeated keys, and one publish
+(not safe to repeat). Without Purrsist, the same loop with the decorators removed; its
+tracker key is new on every call, as in a loop without durable step identity. Side
+effects are counted in files outside the run folder.
+
+- Purrsist's extra model calls and trainings are calls that were running when killed:
+  their result was never saved, so they run again. A finished one never does.
+- No kill landed in the few milliseconds between "publish started" and "publish
+  finished", so the "run it again?" question never came up here. That window is tested
+  deterministically by `test_crash.py` (`TOOL_STARTED` points).
