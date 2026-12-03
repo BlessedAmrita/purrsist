@@ -17,3 +17,30 @@ jobs:
         run: mvn -B verify
       - name: Short crash benchmark (20 random SIGKILL trials)
         run: java -jar target/purrsist.jar bench --trials 20
+
+  python-sdk:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.10', '3.11', '3.12', '3.13']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      # The conformance tests run the real jar against Python-written runs, and the reverse.
+      - name: Build purrsist.jar
+        run: mvn -B -q package -DskipTests
+      - name: Install the SDK and pytest
+        run: pip install ./sdk/python pytest
+      - name: pytest (unit, SIGKILL crash and cross-language conformance tests)
+        working-directory: sdk/python
+        env:
+          PURRSIST_REQUIRE_JAR: '1'
+        run: python -m pytest -q
