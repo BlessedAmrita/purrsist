@@ -54,7 +54,8 @@ Groq and Ollama are in [examples/sdk](examples/sdk); details in
 
 1. Build it (see [Install](#install)).
 2. `purrsist init my-sweep`, then edit `my-sweep/job.yaml` and `train.py`.
-3. `purrsist run my-sweep/job.yaml`. If it dies: `purrsist resume --all`.
+3. `purrsist run my-sweep/job.yaml`. It stops before publishing and waits for you:
+   `purrsist approve <run-id>`, or the dashboard. If it dies: `purrsist resume --all`.
 
 <p><img src="docs/img/how-it-works.svg" width="100%" alt="How Purrsist works: two ways in, a job.yaml run by the Java worker or your own Python script with the SDK. Both write steps to the same run folder on disk, fsynced before acting; the worker asks the LLM (Gemini, Groq or Ollama), runs your scripts and MCP tools with idempotency keys, and waits for your approval on risky steps; the dashboard reads the run folder and writes approvals and cancels to their own files."></p>
 
