@@ -43,9 +43,47 @@ def test_replay_returns_recorded_results_without_running(runs: Runs) -> None:
     assert calls["double"] == 3, "finished steps must not run again"
     assert len(runs.ids()) == 1
     assert runs.types()[-2:] == ["RUN_RESUMED", "RUN_COMPLETED"]
-    # Once completed, the next call starts a new run.
-    main(3)
+
+
+def test_completed_run_returns_its_recorded_result(runs: Runs, monkeypatch: pytest.MonkeyPatch,
+                                                  capsys: pytest.CaptureFixture[str]) -> None:
+    calls: Counter[int] = Counter()
+
+    @purrsist.step(safe_to_repeat=False)
+    def send(i: int) -> str:
+        calls[i] += 1
+        return f"sent {i}"
+
+    @purrsist.workflow("done-once")
+    def main(i: int) -> str:
+        return send(i)
+
+    assert main(1) == "sent 1"
+    capsys.readouterr()
+    assert main(1) == "sent 1", "same inputs after completion: the recorded result"
+    assert "already completed at" in capsys.readouterr().err
+    assert calls[1] == 1 and len(runs.ids()) == 1
+    assert main(2) == "sent 2", "different inputs are different work"
     assert len(runs.ids()) == 2
+    monkeypatch.setenv("PURRSIST_FRESH", "1")
+    assert main(1) == "sent 1"
+    assert calls[1] == 2 and len(runs.ids()) == 3
+
+
+def test_failed_run_is_not_reused(runs: Runs) -> None:
+    @purrsist.step()
+    def s(i: int) -> int:
+        return i
+
+    @purrsist.workflow("budget-again", max_steps=1)
+    def main() -> None:
+        s(0)
+        s(1)
+
+    for _ in range(2):
+        with pytest.raises(purrsist.BudgetExceeded):
+            main()
+    assert len(runs.ids()) == 2, "only a completed run is returned again"
 
 
 def test_first_run_returns_the_same_json_value_as_replay(runs: Runs) -> None:
@@ -424,6 +462,13 @@ def test_refuses_a_java_run_with_the_same_name(runs: Runs) -> None:
     java = _paths.RunPaths(runs.root, "run-java-1")
     java.run_dir.mkdir(parents=True)
     _wal.create(java.wal, {"runId": java.run_id, "baseDir": "/tmp", "job": {"name": "shared-name"}})
+    # A Java step with two tool calls: not a shape the SDK's own fold accepts.
+    with _wal.StepLog.open_for_write(java.wal) as log:
+        log.append("LLM_REQUESTED", {"step": 0})
+        log.append("LLM_RESPONDED", {"step": 0, "toolCalls": [], "text": "", "raw": None, "tokens": 1})
+        for index in range(2):
+            log.append("TOOL_INTENT", {"key": f"run-java-1:0:{index}", "step": 0, "index": index,
+                                       "tool": "t", "args": {}})
 
     @purrsist.workflow("shared-name")
     def main() -> None:
@@ -431,4 +476,4 @@ def test_refuses_a_java_run_with_the_same_name(runs: Runs) -> None:
 
     with pytest.raises(purrsist.NotAnSdkRun, match="purrsist resume run-java-1"):
         main()
-    assert runs.types("run-java-1") == ["RUN_STARTED"], "the Java run is left untouched"
+    assert len(runs.types("run-java-1")) == 5, "the Java run is left untouched"

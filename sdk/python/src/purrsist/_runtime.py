@@ -18,6 +18,7 @@ import shlex
 import sys
 import time
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -26,7 +27,7 @@ from ._crash import CrashPoints
 from ._errors import (BudgetExceeded, Cancelled, Denied, InputsChanged, NotAnSdkRun, Permanent, StepFailed,
                       WorkflowChanged)
 from ._lock import RunLock
-from ._state import RunState, StepState, fold
+from ._state import FINAL, RunState, StepState, fold
 from ._version import __version__
 from ._wal import CorruptLogError, StepLog
 
@@ -109,19 +110,42 @@ def _run_name(started: dict[str, Any]) -> str:
     return str(job.get("name", "")) if isinstance(job, dict) else ""
 
 
-def _find_unfinished(runs: Path, name: str) -> _paths.RunPaths | None:
-    """The newest unfinished run with this name, SDK or not: a Java run with the same
-    name is reported (and refused) rather than silently passed over."""
-    newest: tuple[int, str] | None = None
+@dataclass(frozen=True)
+class Completed:
+    """A finished run with the same name and inputs: its recorded result is the answer."""
+    run_id: str
+    at: int
+    output: Any
+
+
+def _scan(runs: Path, name: str, inputs: dict[str, Any]) -> tuple[_paths.RunPaths | None, Completed | None]:
+    """The newest unfinished run with this name (SDK or not: a Java run with the same
+    name is reported and refused, not passed over), and the result of the newest
+    finished SDK run with the same inputs, if that run completed.
+
+    Like a DBOS workflow ID, (name, inputs) identifies the work: calling it again after
+    it completed returns the recorded result instead of repeating every side effect.
+    """
+    unfinished: tuple[int, str] | None = None
+    latest: tuple[int, str, _wal.Record] | None = None
     for run_id in _paths.list_run_ids(runs):
         paths = _paths.RunPaths(runs, run_id)
         first = _first_record(paths.wal)
-        if _run_name(first.data) != name or fold(_wal.read_only(paths.wal)).finished:
+        if _run_name(first.data) != name:
             continue
-        candidate = (first.at, run_id)
-        if newest is None or candidate > newest:
-            newest = candidate
-    return None if newest is None else _paths.RunPaths(runs, newest[1])
+        records = _wal.read_only(paths.wal)
+        # Only the final record type is needed, so this works for Java runs as well.
+        final = next((r for r in reversed(records) if r.type in FINAL), None)
+        if final is None:
+            if unfinished is None or (first.at, run_id) > unfinished:
+                unfinished = (first.at, run_id)
+        elif first.data.get("source") == "sdk" and first.data.get("inputs") == inputs:
+            if latest is None or (first.at, run_id) > latest[:2]:
+                latest = (first.at, run_id, final)
+    completed = None
+    if latest is not None and latest[2].type == "RUN_COMPLETED":
+        completed = Completed(latest[1], latest[2].at, latest[2].data.get("output"))
+    return (None if unfinished is None else _paths.RunPaths(runs, unfinished[1])), completed
 
 
 class Run:
@@ -138,13 +162,20 @@ class Run:
     # ------------------------------------------------------------ opening
 
     @classmethod
-    def open(cls, name: str, inputs: dict[str, Any], max_steps: int) -> Run:
+    def open(cls, name: str, inputs: dict[str, Any], max_steps: int) -> Run | Completed:
+        """Resumes the newest unfinished run, returns an identical completed one, or starts one."""
         runs = _paths.runs_dir()
-        fresh = os.environ.get("PURRSIST_FRESH", "").strip() == "1"
+        if os.environ.get("PURRSIST_FRESH", "").strip() == "1":
+            return cls._create(runs, name, inputs, max_steps)
         while True:
-            paths = None if fresh else _find_unfinished(runs, name)
+            paths, completed = _scan(runs, name, inputs)
             if paths is None:
-                return cls._create(runs, name, inputs, max_steps)
+                if completed is None:
+                    return cls._create(runs, name, inputs, max_steps)
+                when = datetime.fromtimestamp(completed.at / 1000).strftime("%Y-%m-%d %H:%M:%S")
+                _say(f"workflow '{name}' already completed at {when} (run {completed.run_id}) with these inputs; "
+                     f"returning its recorded result. Set PURRSIST_FRESH=1 to run again.")
+                return completed
             run = cls._resume(paths, name, inputs)
             if run is not None:
                 return run
@@ -173,6 +204,14 @@ class Run:
 
     @classmethod
     def _resume(cls, paths: _paths.RunPaths, name: str, inputs: dict[str, Any]) -> Run | None:
+        # Checked before locking or reading further: a run's source never changes, and a Java
+        # run's log is neither the SDK's to fold nor to write.
+        if _first_record(paths.wal).data.get("source") != "sdk":
+            raise NotAnSdkRun(
+                f"The newest unfinished run named '{name}' in {paths.runs} is {paths.run_id}, a job.yaml run "
+                f"of the Java runtime. The Python SDK cannot continue it. Continue it with "
+                f"`purrsist resume {paths.run_id}`, stop it with `purrsist cancel {paths.run_id}`, "
+                f"or give your workflow a different name.")
         lock = RunLock.acquire(paths.lock)
         try:
             log = StepLog.open_for_write(paths.wal)
@@ -185,12 +224,6 @@ class Run:
                 run.close()
                 return None
             started = run.state.started
-            if started.get("source") != "sdk":
-                raise NotAnSdkRun(
-                    f"The newest unfinished run named '{name}' in {paths.runs} is {paths.run_id}, a job.yaml run "
-                    f"of the Java runtime. The Python SDK cannot continue it. Continue it with "
-                    f"`purrsist resume {paths.run_id}`, stop it with `purrsist cancel {paths.run_id}`, "
-                    f"or give your workflow a different name.")
             if started.get("inputs") != inputs:
                 raise InputsChanged(
                     f"Workflow '{name}' has an unfinished run {paths.run_id} started with inputs "

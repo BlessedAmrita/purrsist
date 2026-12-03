@@ -72,8 +72,11 @@ def test_crash_at_each_point_then_resume(tmp_path: Path, point: str) -> None:
     first = run_app(tmp_path, point)
     assert first.returncode == -signal.SIGKILL, first.stderr
     if point == "RUN_COMPLETED:1":
-        # Killed after the run was durably completed: nothing left to resume. (Running the
-        # script again now would start a new run, as for any finished run.)
+        # Killed after the run was durably completed: running the script again returns
+        # the recorded result and repeats nothing.
+        again = run_app(tmp_path)
+        assert again.returncode == 0, again.stderr
+        assert again.stdout.strip() == "published" and "already completed" in again.stderr
         assert final_state(tmp_path).status == "COMPLETED"
         assert_exactly_once(tmp_path)
         return

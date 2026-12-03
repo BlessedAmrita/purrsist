@@ -12,7 +12,7 @@ from contextvars import ContextVar
 from typing import Any, TypeVar
 
 from . import _jsoncheck, _runtime
-from ._runtime import Execute, Run, StepCall, StepSpec, Wait
+from ._runtime import Completed, Execute, Run, StepCall, StepSpec, Wait
 
 F = TypeVar("F", bound=Callable[..., Any])
 
@@ -161,7 +161,9 @@ def workflow(name: str | None = None, *, max_steps: int = 200) -> Callable[[F], 
     """Makes a function a resumable workflow.
 
     Calling it continues the newest unfinished run of this workflow (in ./runs, or
-    PURRSIST_RUNS_DIR), or starts a new one. PURRSIST_FRESH=1 always starts a new one.
+    PURRSIST_RUNS_DIR). If the newest finished run with the same inputs completed, its
+    recorded result is returned and nothing runs again (like a DBOS workflow ID).
+    Otherwise a new run starts. PURRSIST_FRESH=1 always starts a new one.
     Code between steps must be deterministic: anything random, time-based or I/O goes
     inside a step, because on resume the steps must come in the same order with the
     same arguments.
@@ -178,6 +180,8 @@ def workflow(name: str | None = None, *, max_steps: int = 200) -> Callable[[F], 
                 if _current.get() is not None:
                     return await fn(*args, **kwargs)  # nested: its steps belong to the outer run
                 run = Run.open(workflow_name, _inputs(workflow_name, args, kwargs), max_steps)
+                if isinstance(run, Completed):
+                    return run.output
                 with _running(run):
                     try:
                         result = await fn(*args, **kwargs)
@@ -192,6 +196,8 @@ def workflow(name: str | None = None, *, max_steps: int = 200) -> Callable[[F], 
             if _current.get() is not None:
                 return fn(*args, **kwargs)  # nested: its steps belong to the outer run
             run = Run.open(workflow_name, _inputs(workflow_name, args, kwargs), max_steps)
+            if isinstance(run, Completed):
+                return run.output
             with _running(run):
                 try:
                     result = fn(*args, **kwargs)
