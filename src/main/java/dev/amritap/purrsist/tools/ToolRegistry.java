@@ -2,6 +2,7 @@
 package dev.amritap.purrsist.tools;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import dev.amritap.purrsist.internal.ChildEnv;
 import dev.amritap.purrsist.job.JobSpec;
 import dev.amritap.purrsist.spi.LlmClient.ToolSpec;
 import dev.amritap.purrsist.spi.Tool;
@@ -15,6 +16,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * The tools a job enabled, built from their config in the job file.
@@ -39,14 +41,15 @@ public final class ToolRegistry implements AutoCloseable {
     public static ToolRegistry forJob(JobSpec job) {
         List<Tool> list = new ArrayList<>();
         List<McpConnection> connections = new ArrayList<>();
+        Set<String> hidden = ChildEnv.secretsOf(job);
         for (Map.Entry<String, JsonNode> entry : job.tools().entrySet()) {
             switch (entry.getKey()) {
-                case "run_script" -> list.add(new RunScriptTool(entry.getValue()));
+                case "run_script" -> list.add(new RunScriptTool(entry.getValue(), hidden));
                 case "summarize_results" -> list.add(new SummarizeResultsTool());
                 case "publish_report" -> list.add(new PublishReportTool(entry.getValue()));
                 case "mcp" -> entry.getValue().path("servers").fields().forEachRemaining(server -> {
                     McpConnection connection = new McpConnection(
-                            McpServerConfig.from(server.getKey(), server.getValue()), job.baseDir());
+                            McpServerConfig.from(server.getKey(), server.getValue()), job.baseDir(), hidden);
                     connections.add(connection);
                     connection.config().tools().forEach(t -> list.add(new McpTool(connection, t)));
                 });

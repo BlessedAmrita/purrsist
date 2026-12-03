@@ -4,6 +4,7 @@ package dev.amritap.purrsist.cli;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import dev.amritap.purrsist.bench.CrashTester;
+import dev.amritap.purrsist.internal.ChildEnv;
 import dev.amritap.purrsist.internal.Text;
 import dev.amritap.purrsist.internal.Version;
 import dev.amritap.purrsist.internal.log.LogRecord;
@@ -304,7 +305,7 @@ public final class Main {
         for (Iterator<Map.Entry<String, JsonNode>> it = mcp.path("servers").fields(); it.hasNext(); ) {
             Map.Entry<String, JsonNode> entry = it.next();
             McpServerConfig config = McpServerConfig.from(entry.getKey(), entry.getValue());
-            try (McpConnection connection = new McpConnection(config, job.baseDir())) {
+            try (McpConnection connection = new McpConnection(config, job.baseDir(), ChildEnv.secretsOf(job))) {
                 connection.attach(scratch);
                 List<JsonNode> offered = connection.tools();
                 System.out.println(config.name() + " (MCP " + connection.protocolVersion() + "): "

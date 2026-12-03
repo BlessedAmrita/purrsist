@@ -18,7 +18,7 @@ public class JobLoaderTest {
     public TemporaryFolder tmp = new TemporaryFolder();
 
     private JobSpec load(String yaml) throws Exception {
-        Path file = tmp.newFile("job.yaml").toPath();
+        Path file = tmp.getRoot().toPath().resolve("job.yaml"); // overwritten, so a test may load several
         Files.writeString(file, yaml);
         return JobLoader.load(file);
     }
@@ -43,6 +43,11 @@ public class JobLoaderTest {
 
         JobSpec gemini = JobLoader.load(Path.of("examples/sweep/gemini-sweep.yaml"));
         assertEquals("gemini", gemini.llm().path("provider").asText());
+
+        JobSpec groq = JobLoader.load(Path.of("examples/sweep/groq-sweep.yaml"));
+        assertEquals(java.util.Optional.of("GROQ_API_KEY"), groq.llmApiKeyEnv());
+        JobSpec ollama = JobLoader.load(Path.of("examples/sweep/ollama-sweep.yaml"));
+        assertTrue(ollama.llmApiKeyEnv().isEmpty());
 
         JobSpec lab = JobLoader.load(Path.of("examples/cnn-sweep/cnn-sweep.yaml"));
         assertEquals(3600, lab.budgets().toolTimeoutSeconds());
@@ -93,5 +98,25 @@ public class JobLoaderTest {
                 llm: {provider: gemini, model: m}
                 """);
         assertTrue(e.getMessage().contains("parameter 'lr' has type 'float'"));
+    }
+
+    @Test
+    public void openAiCompatibleConfigIsChecked() throws Exception {
+        String head = """
+                name: x
+                goal: y
+                tools: {summarize_results: {}}
+                budgets: {maxSteps: 1, maxTokens: 1, toolTimeoutSeconds: 1, maxRetriesPerTool: 0}
+                """;
+        String problems = loadExpectingProblems(head
+                + "llm: {provider: openai-compatible, baseUrl: 'http://example.com/v1', apiKeyEnv: K, modle: m}\n")
+                .getMessage();
+        assertTrue(problems, problems.contains("plain http"));
+        assertTrue(problems, problems.contains("llm.model is required"));
+        assertTrue(problems, problems.contains("modle"));
+        assertTrue(loadExpectingProblems(head + "llm: {provider: openai-compatible, model: m}\n")
+                .getMessage().contains("llm.baseUrl"));
+        assertTrue(load(head + "llm: {provider: openai-compatible, model: m, baseUrl: 'http://localhost:11434/v1'}\n")
+                .llmApiKeyEnv().isEmpty());
     }
 }

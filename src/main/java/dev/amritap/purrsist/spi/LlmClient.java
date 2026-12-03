@@ -2,13 +2,15 @@
 package dev.amritap.purrsist.spi;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import dev.amritap.purrsist.internal.Json;
 
 import java.util.List;
 
 /**
  * Asks a language model what to do next.
  *
- * Implementations: GeminiClient (real API) and ScriptedSweepLlm (a deterministic
+ * Implementations: GeminiClient and OpenAiCompatibleClient (real APIs) and ScriptedSweepLlm (a deterministic
  * stand-in used for demos without an API key and for crash tests, where 500
  * runs against a paid API would be slow, costly and non-repeatable).
  */
@@ -39,6 +41,19 @@ public interface LlmClient {
 
     /** The outcome of one tool call, as shown back to the model. */
     record ToolOutcome(String toolName, ToolStatus status, JsonNode output, String reason) {
+
+        /** What every provider shows the model: the status, the output if any, and why it failed if it did. */
+        public ObjectNode asJson() {
+            ObjectNode json = Json.object();
+            json.put("status", status.name());
+            if (output != null && !output.isNull() && !output.isMissingNode()) {
+                json.set("output", output);
+            }
+            if (reason != null) {
+                json.put("reason", reason);
+            }
+            return json;
+        }
     }
 
     /** A past exchange: what the model asked for, and what happened. */

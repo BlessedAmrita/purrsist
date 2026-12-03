@@ -26,6 +26,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.Assert.assertEquals;
@@ -156,7 +157,7 @@ public class McpTest {
         McpServerConfig config = McpServerConfig.from("tracker", Json.MAPPER.valueToTree(java.util.Map.of(
                 "command", List.of("python3", "tracker_server.py", "--data", "tracker-data"),
                 "tools", List.of("log_experiment"))));
-        try (McpConnection connection = new McpConnection(config, ws)) {
+        try (McpConnection connection = new McpConnection(config, ws, Set.of())) {
             connection.attach(ws.resolve("run"));
             assertEquals(2, connection.tools().size());
             assertEquals("2025-06-18", connection.protocolVersion());
@@ -189,7 +190,7 @@ public class McpTest {
         McpServerConfig config = McpServerConfig.from("tracker", Json.MAPPER.valueToTree(java.util.Map.of(
                 "command", List.of("python3", "tracker_server.py", "--data", "tracker-data", "--slow", "3"),
                 "tools", List.of("log_experiment"))));
-        try (McpConnection connection = new McpConnection(config, ws)) {
+        try (McpConnection connection = new McpConnection(config, ws, Set.of())) {
             connection.attach(ws.resolve("run"));
             ToolContext ctx = new ToolContext("r", "r:1:0", ws.resolve("run"), ws, Duration.ofSeconds(1), () -> false);
             ToolResult result = new McpTool(connection, "log_experiment").execute(ctx, Json.object()
@@ -205,7 +206,7 @@ public class McpTest {
         Path ws = workspace(false);
         McpServerConfig config = McpServerConfig.from("ghost", Json.MAPPER.valueToTree(java.util.Map.of(
                 "command", List.of("no-such-program-purrsist-test"), "tools", List.of("x"))));
-        try (McpConnection connection = new McpConnection(config, ws)) {
+        try (McpConnection connection = new McpConnection(config, ws, Set.of())) {
             connection.attach(ws.resolve("run"));
             ToolContext ctx = new ToolContext("r", "r:1:0", ws.resolve("run"), ws, Duration.ofSeconds(5), () -> false);
             ToolResult result = new McpTool(connection, "x").execute(ctx, Json.object());

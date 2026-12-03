@@ -4,6 +4,7 @@ package dev.amritap.purrsist.job;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import dev.amritap.purrsist.internal.Json;
+import dev.amritap.purrsist.llm.OpenAiCompatibleClient;
 import dev.amritap.purrsist.tools.mcp.McpServerConfig;
 import org.yaml.snakeyaml.LoaderOptions;
 import org.yaml.snakeyaml.Yaml;
@@ -267,7 +268,7 @@ public final class JobLoader {
 
     private static void validateLlm(JsonNode llm, Map<String, JsonNode> tools, List<String> problems) {
         if (llm == null || !llm.isObject()) {
-            problems.add("'llm' is required, with 'provider: gemini' or 'provider: scripted'");
+            problems.add("'llm' is required, with 'provider: gemini', 'provider: openai-compatible' or 'provider: scripted'");
             return;
         }
         String provider = llm.path("provider").asText("");
@@ -276,6 +277,20 @@ public final class JobLoader {
                 unknownKeys(llm, Set.of("provider", "model", "apiKeyEnv"), "llm", problems);
                 if (!llm.path("model").isTextual() || llm.path("model").asText().isBlank()) {
                     problems.add("llm.model is required for gemini (put the model name here, not in code)");
+                }
+            }
+            case "openai-compatible" -> {
+                unknownKeys(llm, Set.of("provider", "model", "baseUrl", "apiKeyEnv"), "llm", problems);
+                if (!llm.path("model").isTextual() || llm.path("model").asText().isBlank()) {
+                    problems.add("llm.model is required for openai-compatible");
+                }
+                if (llm.has("apiKeyEnv") && (!llm.path("apiKeyEnv").isTextual() || llm.path("apiKeyEnv").asText().isBlank())) {
+                    problems.add("llm.apiKeyEnv must name an environment variable (leave it out for servers without keys)");
+                }
+                try {
+                    OpenAiCompatibleClient.endpoint(llm.path("baseUrl").asText(""), llm.has("apiKeyEnv"));
+                } catch (IllegalArgumentException e) {
+                    problems.add("llm.baseUrl: " + e.getMessage());
                 }
             }
             case "scripted" -> {
@@ -309,7 +324,8 @@ public final class JobLoader {
                     }
                 }
             }
-            default -> problems.add("llm.provider must be 'gemini' or 'scripted', got '" + provider + "'");
+            default -> problems.add("llm.provider must be 'gemini', 'openai-compatible' or 'scripted', got '"
+                    + provider + "'");
         }
     }
 

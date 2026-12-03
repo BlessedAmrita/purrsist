@@ -7,11 +7,9 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import dev.amritap.purrsist.internal.Json;
 import dev.amritap.purrsist.spi.LlmClient;
 
-import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -29,8 +27,8 @@ import java.util.List;
  * requests. Thinking models attach signatures to their replies and expect to get
  * them back exactly, so rebuilding the reply ourselves could break them.
  *
- * Retries: 429 (rate limit) and 5xx are retried with backoff. Anything else
- * becomes an LlmException, which pauses the run (it stays resumable). It does not fail it.
+ * Retries: see LlmHttp. A refused request becomes an LlmException, which pauses the
+ * run (it stays resumable). It does not fail it.
  */
 public final class GeminiClient implements LlmClient {
 
@@ -52,42 +50,13 @@ public final class GeminiClient implements LlmClient {
 
     @Override
     public LlmResponse next(LlmRequest request) throws LlmException {
-        String body = Json.compact(buildRequestBody(request));
         HttpRequest httpRequest = HttpRequest.newBuilder(URI.create(BASE + model + ":generateContent"))
                 .timeout(Duration.ofSeconds(120))
                 .header("Content-Type", "application/json")
                 .header("x-goog-api-key", apiKey)
-                .POST(HttpRequest.BodyPublishers.ofString(body))
+                .POST(HttpRequest.BodyPublishers.ofString(Json.compact(buildRequestBody(request))))
                 .build();
-
-        String lastProblem = "";
-        for (int attempt = 0; attempt <= BACKOFF_MILLIS.length; attempt++) {
-            try {
-                HttpResponse<String> response = http.send(httpRequest, HttpResponse.BodyHandlers.ofString());
-                int code = response.statusCode();
-                if (code == 200) {
-                    return parseResponse(Json.parse(response.body()));
-                }
-                lastProblem = "HTTP " + code + ": " + snippet(response.body());
-                if (code != 429 && code < 500) {
-                    throw new LlmException("Gemini rejected the request, " + lastProblem);
-                }
-            } catch (IOException e) {
-                lastProblem = "network error: " + e.getMessage();
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                throw new LlmException("Interrupted while calling Gemini", e);
-            }
-            if (attempt < BACKOFF_MILLIS.length) {
-                try {
-                    Thread.sleep(BACKOFF_MILLIS[attempt]);
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                    throw new LlmException("Interrupted while waiting to retry Gemini", e);
-                }
-            }
-        }
-        throw new LlmException("Gemini unavailable after retries, " + lastProblem);
+        return parseResponse(LlmHttp.postWithRetries(http, httpRequest, "Gemini", BACKOFF_MILLIS));
     }
 
     static ObjectNode buildRequestBody(LlmRequest request) {
@@ -108,14 +77,7 @@ public final class GeminiClient implements LlmClient {
                 for (ToolOutcome outcome : turn.outcomes()) {
                     ObjectNode fr = parts.addObject().putObject("functionResponse");
                     fr.put("name", outcome.toolName());
-                    ObjectNode response = fr.putObject("response");
-                    response.put("status", outcome.status().name());
-                    if (outcome.output() != null && !outcome.output().isNull() && !outcome.output().isMissingNode()) {
-                        response.set("output", outcome.output());
-                    }
-                    if (outcome.reason() != null) {
-                        response.put("reason", outcome.reason());
-                    }
+                    fr.set("response", outcome.asJson());
                 }
             }
         }
@@ -175,10 +137,5 @@ public final class GeminiClient implements LlmClient {
         }
         long tokens = json.path("usageMetadata").path("totalTokenCount").asLong(0);
         return new LlmResponse(List.copyOf(calls), text.toString().strip(), content, tokens);
-    }
-
-    private static String snippet(String body) {
-        String oneLine = body == null ? "" : body.replaceAll("\\s+", " ");
-        return oneLine.length() > 300 ? oneLine.substring(0, 300) + "..." : oneLine;
     }
 }

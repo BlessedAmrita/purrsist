@@ -24,6 +24,7 @@ import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
@@ -52,8 +53,11 @@ public final class RunScriptTool implements Tool {
     }
 
     private final Map<String, Script> scripts = new LinkedHashMap<>();
+    private final Set<String> hiddenEnv;
 
-    public RunScriptTool(JsonNode config) {
+    /** @param hiddenEnv environment variables the scripts must not see (Purrsist's LLM key) */
+    public RunScriptTool(JsonNode config, Set<String> hiddenEnv) {
+        this.hiddenEnv = Set.copyOf(hiddenEnv);
         config.path("scripts").fields().forEachRemaining(entry -> {
             List<String> command = new ArrayList<>();
             entry.getValue().path("command").forEach(part -> command.add(part.asText()));
@@ -160,7 +164,7 @@ public final class RunScriptTool implements Tool {
         command.add("--out");
         command.add(outFile.toAbsolutePath().toString());
 
-        ProcessBuilder builder = ChildEnv.forTool(new ProcessBuilder(command))
+        ProcessBuilder builder = ChildEnv.forTool(new ProcessBuilder(command), hiddenEnv)
                 .directory(ctx.baseDir().toFile())
                 .redirectErrorStream(true)
                 // If nobody reads a child's output, its pipe buffer fills and

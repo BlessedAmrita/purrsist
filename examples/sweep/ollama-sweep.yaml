@@ -1,0 +1,39 @@
+# The same sweep, planned by a local model with Ollama: free, no key, nothing leaves your machine.
+# Needs:  ollama pull lfm3:1.7b   and Ollama running (it listens on localhost:11434).
+# Any model with tool support works: https://ollama.com/search?c=tools
+name: ollama-lr-sweep
+goal: >
+  Find the learning rate with the best validation accuracy for the `train` script.
+  Try at least five learning rates between 0.0001 and 0.1, each with seeds 1 and 2.
+  Then call summarize_results with metric val_acc, and publish a short Markdown
+  report with a ranked table. List any failed runs separately, never as zero.
+
+tools:
+  run_script:
+    scripts:
+      train:
+        command: [python3, toy_train.py]
+        params:
+          lr: number
+          seed: integer
+  summarize_results: {}
+  publish_report:
+    outputDir: reports
+
+approval: [publish_report]
+
+budgets:
+  # Many models here ask for one tool call per step (no parallel calls), so the 10
+  # training runs, summary, report and final answer need about 13 steps.
+  maxSteps: 20
+  maxTokens: 200000
+  toolTimeoutSeconds: 600
+  maxRetriesPerTool: 2
+  retryBackoffMillis: [1000, 5000]
+  approvalPollMillis: 1000
+
+llm:
+  provider: openai-compatible
+  baseUrl: http://localhost:11434/v1
+  model: lfm3:1.7b
+  # No apiKeyEnv: Ollama needs no key.

@@ -14,16 +14,23 @@ public final class LlmFactory {
         String provider = job.llm().path("provider").asText();
         return switch (provider) {
             case "scripted" -> new ScriptedSweepLlm(job.llm().path("sweep"));
-            case "gemini" -> {
-                String envName = job.llm().path("apiKeyEnv").asText("GEMINI_API_KEY");
-                String key = System.getenv(envName);
-                if (key == null || key.isBlank()) {
-                    throw new IllegalStateException("Set the " + envName
-                            + " environment variable to your Gemini API key (it is never stored in the job file)");
-                }
-                yield new GeminiClient(job.llm().path("model").asText(), key);
+            case "gemini" -> new GeminiClient(job.llm().path("model").asText(), requiredKey(job, "Gemini"));
+            case "openai-compatible" -> {
+                String baseUrl = job.llm().path("baseUrl").asText();
+                String key = job.llmApiKeyEnv().isPresent() ? requiredKey(job, baseUrl) : null;
+                yield new OpenAiCompatibleClient(baseUrl, job.llm().path("model").asText(), key);
             }
             default -> throw new IllegalArgumentException("Unknown llm.provider " + provider);
         };
+    }
+
+    private static String requiredKey(JobSpec job, String service) {
+        String envName = job.llmApiKeyEnv().orElseThrow();
+        String key = System.getenv(envName);
+        if (key == null || key.isBlank()) {
+            throw new IllegalStateException("Set the " + envName + " environment variable to your API key for "
+                    + service + " (it is never stored in the job file)");
+        }
+        return key;
     }
 }

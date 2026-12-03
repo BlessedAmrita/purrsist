@@ -20,6 +20,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
@@ -59,6 +60,7 @@ public final class McpConnection implements AutoCloseable {
 
     private final McpServerConfig config;
     private final Path baseDir;
+    private final Set<String> hiddenEnv;
     private volatile Path runDir;
     private final Map<Long, CompletableFuture<JsonNode>> pending = new ConcurrentHashMap<>();
     private final AtomicLong nextId = new AtomicLong(1);
@@ -70,9 +72,11 @@ public final class McpConnection implements AutoCloseable {
     private List<JsonNode> tools;
     private String serverVersion;
 
-    public McpConnection(McpServerConfig config, Path baseDir) {
+    /** @param hiddenEnv environment variables the server must not see (Purrsist's LLM key) */
+    public McpConnection(McpServerConfig config, Path baseDir, Set<String> hiddenEnv) {
         this.config = config;
         this.baseDir = baseDir;
+        this.hiddenEnv = Set.copyOf(hiddenEnv);
     }
 
     /** Where to keep the server's stderr log and PID record. Set by the runtime before use. */
@@ -126,7 +130,7 @@ public final class McpConnection implements AutoCloseable {
         deathReason = null;
         try {
             Files.createDirectories(runDir);
-            ProcessBuilder builder = ChildEnv.forTool(new ProcessBuilder(config.command()))
+            ProcessBuilder builder = ChildEnv.forTool(new ProcessBuilder(config.command()), hiddenEnv)
                     .directory(baseDir.toFile())
                     .redirectError(ProcessBuilder.Redirect.appendTo(
                             runDir.resolve("mcp-" + config.name() + ".log").toFile()));

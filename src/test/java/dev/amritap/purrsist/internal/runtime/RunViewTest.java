@@ -5,10 +5,15 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import dev.amritap.purrsist.internal.ChildEnv;
 import dev.amritap.purrsist.internal.Json;
 import dev.amritap.purrsist.internal.Text;
+import dev.amritap.purrsist.job.JobLoader;
+import dev.amritap.purrsist.job.JobSpec;
 import org.junit.Test;
+
+import java.nio.file.Path;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 
 public class RunViewTest {
 
@@ -42,11 +47,19 @@ public class RunViewTest {
 
     @Test
     public void toolProcessesNeverGetPurrsistsLlmKey() {
+        JobSpec groq = JobLoader.load(Path.of("examples/sweep/groq-sweep.yaml"));
         ProcessBuilder builder = new ProcessBuilder("true");
-        builder.environment().put("GEMINI_API_KEY", "secret");
+        builder.environment().put("GROQ_API_KEY", "secret");
+        builder.environment().put("GEMINI_API_KEY", "theirs-too");
         builder.environment().put("WANDB_API_KEY", "theirs");
-        ChildEnv.forTool(builder);
-        assertFalse(builder.environment().containsKey("GEMINI_API_KEY"));
+        ChildEnv.forTool(builder, ChildEnv.secretsOf(groq));
+        assertFalse("the key named by llm.apiKeyEnv is hidden", builder.environment().containsKey("GROQ_API_KEY"));
         assertEquals("a tool's own keys stay", "theirs", builder.environment().get("WANDB_API_KEY"));
+        assertEquals("keys Purrsist does not use stay", "theirs-too", builder.environment().get("GEMINI_API_KEY"));
+
+        JobSpec gemini = JobLoader.load(Path.of("examples/sweep/gemini-sweep.yaml"));
+        assertEquals(java.util.Set.of("GEMINI_API_KEY"), ChildEnv.secretsOf(gemini));
+        assertTrue("Ollama has no key to hide",
+                ChildEnv.secretsOf(JobLoader.load(Path.of("examples/sweep/ollama-sweep.yaml"))).isEmpty());
     }
 }

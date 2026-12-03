@@ -1,0 +1,39 @@
+# The same sweep, planned by a model on Groq (OpenAI-compatible API).
+# Needs:  export GROQ_API_KEY=...   (never put the key in this file)
+# Model names change: see https://console.groq.com/docs/models for current ones with tool use.
+name: groq-lr-sweep
+goal: >
+  Find the learning rate with the best validation accuracy for the `train` script.
+  Try at least five learning rates between 0.0001 and 0.1, each with seeds 1 and 2.
+  Then call summarize_results with metric val_acc, and publish a short Markdown
+  report with a ranked table. List any failed runs separately, never as zero.
+
+tools:
+  run_script:
+    scripts:
+      train:
+        command: [python3, toy_train.py]
+        params:
+          lr: number
+          seed: integer
+  summarize_results: {}
+  publish_report:
+    outputDir: reports
+
+approval: [publish_report]
+
+budgets:
+  # Many models here ask for one tool call per step (no parallel calls), so the 10
+  # training runs, summary, report and final answer need about 13 steps.
+  maxSteps: 20
+  maxTokens: 200000
+  toolTimeoutSeconds: 600
+  maxRetriesPerTool: 2
+  retryBackoffMillis: [1000, 5000]
+  approvalPollMillis: 1000
+
+llm:
+  provider: openai-compatible
+  baseUrl: https://api.groq.com/openai/v1
+  model: openai/gpt-oss-20b
+  apiKeyEnv: GROQ_API_KEY
