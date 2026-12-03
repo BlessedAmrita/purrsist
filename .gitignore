@@ -13,3 +13,12 @@ tracker-data/
 
 # Windows adds these when files come from a download
 *:Zone.Identifier
+
+# Secrets: API keys are only ever read from the environment
+.env
+.env.*
+
+# Python SDK build and test leftovers
+*.egg-info/
+.pytest_cache/
+.venv/

@@ -59,7 +59,8 @@ public final class RunView {
         RunState state = RunState.fold(records);
         ObjectNode out = Json.object();
         out.put("runId", paths.runId());
-        JsonNode job = state.jobSnapshot() == null ? Json.object() : state.jobSnapshot();
+        JsonNode job = describedJob(state);
+        out.put("source", state.sdk() ? "sdk" : "job");
         out.put("job", job.path("name").asText());
         out.put("goal", job.path("goal").asText());
         ObjectNode budget = out.putObject("budget");
@@ -86,7 +87,7 @@ public final class RunView {
         String reportFile = null;
         ArrayNode pending = out.putArray("pendingApprovals");
         for (RunState.Step step : state.steps()) {
-            calls += step.response() == null ? 0 : step.response().toolCalls().size();
+            calls += step.response() == null ? step.intents().size() : step.response().toolCalls().size();
             for (RunState.Intent intent : step.intents()) {
                 if (intent.resolved()) {
                     done++;
@@ -131,9 +132,28 @@ public final class RunView {
         boolean cancelAsked = !state.finished() && Control.cancelRequest(paths.control()).isPresent();
         out.put("cancelRequested", cancelAsked);
         out.put("interrupted", !active && state.status() == RunState.Status.RUNNING);
-        out.put("resumable", !active && !state.finished());
+        // "resumable" means "the Java worker can continue it". An SDK run continues when
+        // its own script is run again, never through `purrsist resume`.
+        out.put("resumable", !state.sdk() && !active && !state.finished());
         addDisplayState(out);
         return out;
+    }
+
+    /**
+     * The fields views show, in the shape of a job snapshot. SDK runs have no job, so
+     * their workflow name, inputs and step budget are shown in the same places.
+     */
+    private static JsonNode describedJob(RunState state) {
+        if (!state.sdk()) {
+            return state.jobSnapshot() == null ? Json.object() : state.jobSnapshot();
+        }
+        ObjectNode started = state.started();
+        ObjectNode job = Json.object();
+        job.put("name", started.path("workflow").asText());
+        job.put("goal", Text.shorten(Json.compact(started.path("inputs")), 300));
+        job.putObject("budgets").put("maxSteps", started.path("budgets").path("maxSteps").asInt());
+        job.putObject("llm").put("provider", "sdk");
+        return job;
     }
 
     /** The published report's Markdown, if the run published one. */
@@ -304,7 +324,9 @@ public final class RunView {
         JsonNode d = r.data();
         String call = calls.getOrDefault(d.path("key").asText(), d.path("key").asText());
         return switch (r.type()) {
-            case RUN_STARTED -> "Run started: " + d.path("job").path("name").asText();
+            case RUN_STARTED -> "sdk".equals(d.path("source").asText())
+                    ? "Run started: " + d.path("workflow").asText() + " (" + d.path("sdk").path("lang").asText("sdk") + ")"
+                    : "Run started: " + d.path("job").path("name").asText();
             case RUN_RESUMED -> "Worker picked the run up again from the log (" + d.path("afterSeq").asLong() + " records)"
                     + (d.path("orphansStopped").asInt() > 0
                     ? "; stopped " + d.path("orphansStopped").asInt() + " orphaned process(es)" : "");

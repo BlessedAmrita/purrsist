@@ -6,7 +6,7 @@
 
   <groupId>dev.amritap</groupId>
   <artifactId>purrsist</artifactId>
-  <version>0.7.1</version>
+  <version>0.1.0</version>
   <name>Purrsist</name>
   <description>A crash-safe runtime for long-running AI agent jobs</description>
 

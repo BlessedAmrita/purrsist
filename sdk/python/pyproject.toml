@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: Apache-2.0
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "purrsist"
+version = "0.1.0"
+description = "Crash-safe steps for your own AI agent loop: resume after kill -9 without repeating side effects"
+readme = "README.md"
+license = { text = "Apache-2.0" }
+requires-python = ">=3.10"
+# Deliberately empty: the SDK uses only the standard library.
+dependencies = []
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "Operating System :: POSIX",
+]
+
+[project.urls]
+Source = "https://github.com/BlessedAmrita/purrsist"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -85,7 +85,7 @@ public final class Main {
               purrsist bench --mcp [--mcp-keys] [--naive]         same, with an MCP tracker in the loop
               purrsist bench --log                                measure the cost of fsync
 
-            Common option: --runs-dir DIR (default ./runs)
+            Common option: --runs-dir DIR (default: $PURRSIST_RUNS_DIR, else ./runs)
             --no-wait: stop with exit code 3 when approval is needed, instead of waiting.
             Exit codes: 0 completed, 1 failed/error, 2 bad usage, 3 waiting for approval, 4 cancelled.
             """;
@@ -103,7 +103,7 @@ public final class Main {
             return argv.length == 0 ? USAGE : OK;
         }
         Args args = Args.parse(argv);
-        Path runsDir = Path.of(args.option("runs-dir", "runs"));
+        Path runsDir = Path.of(args.option("runs-dir", defaultRunsDir()));
         try {
             return switch (args.command()) {
                 case "run" -> runCommand(args, runsDir);
@@ -141,6 +141,12 @@ public final class Main {
         }
     }
 
+    /** The same rule as the Python SDK (docs/LOG_FORMAT.md), so both find the same runs. */
+    private static String defaultRunsDir() {
+        String configured = System.getenv("PURRSIST_RUNS_DIR");
+        return configured == null || configured.isBlank() ? "runs" : configured.strip();
+    }
+
     private static int runCommand(Args args, Path runsDir) throws InterruptedException {
         JobSpec job = JobLoader.load(Path.of(args.positional(0, "job file")));
         String runId = args.option("run-id", RunPaths.newRunId());
@@ -176,7 +182,9 @@ public final class Main {
                     AgentRuntime.Options.defaults(!args.flag("no-wait")));
         } catch (IllegalStateException e) {
             System.err.println("Error: " + e.getMessage());
-            System.err.println("The run is saved. Fix this, then continue with: purrsist resume " + paths.runId());
+            if (!RunState.fold(StepLog.readOnly(paths.wal())).sdk()) {
+                System.err.println("The run is saved. Fix this, then continue with: purrsist resume " + paths.runId());
+            }
             return ERROR;
         }
         ObjectNode summary = RunView.summary(paths);

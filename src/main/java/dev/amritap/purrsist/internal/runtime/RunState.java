@@ -94,19 +94,25 @@ public final class RunState {
     /** One round: ask the LLM, then run the tools it asked for. */
     public static final class Step {
         final int number;
+        /** An SDK step is one tool call with no LLM round (see docs/LOG_FORMAT.md). */
+        final boolean sdk;
         LlmResponse response; // null = requested but no answer recorded yet
         final List<Intent> intents = new ArrayList<>();
 
-        Step(int number) {
+        Step(int number, boolean sdk) {
             this.number = number;
+            this.sdk = sdk;
         }
 
         public int number() { return number; }
         public LlmResponse response() { return response; }
         public List<Intent> intents() { return Collections.unmodifiableList(intents); }
 
-        /** The LLM answered and every tool it asked for has a final result. */
+        /** The LLM answered (or it is an SDK step) and every tool call has a final result. */
         public boolean finished() {
+            if (sdk) {
+                return !intents.isEmpty() && intents.stream().allMatch(Intent::resolved);
+            }
             return response != null
                     && intents.size() == response.toolCalls().size()
                     && intents.stream().allMatch(Intent::resolved);
@@ -114,6 +120,8 @@ public final class RunState {
     }
 
     private String runId;
+    private ObjectNode started;
+    private boolean sdk;
     private ObjectNode jobSnapshot;
     private Path baseDir;
     private final List<Step> steps = new ArrayList<>();
@@ -149,6 +157,8 @@ public final class RunState {
         switch (r.type()) {
             case RUN_STARTED -> {
                 runId = d.path("runId").asText();
+                started = d;
+                sdk = "sdk".equals(d.path("source").asText());
                 jobSnapshot = (ObjectNode) d.get("job");
                 baseDir = Path.of(d.path("baseDir").asText());
             }
@@ -160,7 +170,7 @@ public final class RunState {
                 llmRequests++;
                 int number = d.path("step").asInt();
                 if (number == steps.size()) {
-                    steps.add(new Step(number));
+                    steps.add(new Step(number, false));
                 } else if (number != steps.size() - 1) {
                     throw inconsistent("LLM_REQUESTED for unexpected step " + number, r);
                 }
@@ -174,6 +184,9 @@ public final class RunState {
                 tokensUsed += step.response.tokens();
             }
             case TOOL_INTENT -> {
+                if (sdk && d.path("step").asInt() == steps.size()) {
+                    steps.add(new Step(steps.size(), true));
+                }
                 Step step = step(d.path("step").asInt(), r);
                 step.intents.add(new Intent(d.path("key").asText(), step.number,
                         d.path("index").asInt(), d.path("tool").asText(), d.path("args")));
@@ -283,6 +296,10 @@ public final class RunState {
     public List<Step> steps() { return Collections.unmodifiableList(steps); }
     public String runId() { return runId; }
     public ObjectNode jobSnapshot() { return jobSnapshot; }
+    /** The RUN_STARTED data, as written. */
+    public ObjectNode started() { return started; }
+    /** True for runs written by an SDK (e.g. Python) rather than started from a job.yaml. */
+    public boolean sdk() { return sdk; }
     public Path baseDir() { return baseDir; }
     public Status status() { return status; }
     public long tokensUsed() { return tokensUsed; }

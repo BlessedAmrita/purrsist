@@ -173,6 +173,13 @@ public final class AgentRuntime {
             if (state.finished()) {
                 return outcomeOf(state.status());
             }
+            if (state.sdk()) {
+                // The workflow's code lives in the user's script, not in this log, so only
+                // that script can continue the run.
+                throw new IllegalStateException("Run " + paths.runId() + " was started by the "
+                        + state.started().path("sdk").path("lang").asText("SDK") + " SDK (workflow '"
+                        + state.started().path("workflow").asText() + "'). Continue it by running your script again.");
+            }
             JobSpec job = JobLoader.fromTree(state.jobSnapshot(), state.baseDir());
             ToolRegistry registry = closer.hold(toolFactory.apply(job).attach(paths.runDir()));
             AgentRuntime runtime = new AgentRuntime(paths, options, log, job, registry, llmFactory.apply(job));
