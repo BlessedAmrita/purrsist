@@ -2,9 +2,8 @@
 package dev.amritap.purrsist.internal.runtime;
 
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import dev.amritap.purrsist.internal.Json;
-import dev.amritap.purrsist.internal.log.RecordType;
 import dev.amritap.purrsist.internal.log.StepLog;
+import dev.amritap.purrsist.testing.SdkRunFixture;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
@@ -23,31 +22,7 @@ public class SdkRunTest {
     public TemporaryFolder tmp = new TemporaryFolder();
 
     private RunPaths writeSdkRun() {
-        RunPaths paths = new RunPaths(tmp.getRoot().toPath(), "run-sdk-1");
-        try (StepLog log = StepLog.openForWrite(paths.wal())) {
-            ObjectNode started = Json.object().put("runId", paths.runId()).put("source", "sdk")
-                    .put("workflow", "lr-sweep").put("baseDir", tmp.getRoot().toString());
-            started.putObject("inputs").putArray("args").add("find the best lr");
-            started.putObject("budgets").put("maxSteps", 50);
-            started.putObject("sdk").put("lang", "python").put("version", "0.1.0");
-            log.append(RecordType.RUN_STARTED, started);
-            log.append(RecordType.TOOL_INTENT, intent(paths, 0, "ask_model"));
-            log.append(RecordType.TOOL_RESULT, Json.object().put("key", key(paths, 0)).put("status", "OK")
-                    .put("output", "train lr=0.01").put("reused", false));
-            log.append(RecordType.TOOL_INTENT, intent(paths, 1, "publish"));
-            log.append(RecordType.TOOL_STARTED, Json.object().put("key", key(paths, 1)).put("attempt", 1));
-        }
-        return paths;
-    }
-
-    private static String key(RunPaths paths, int step) {
-        return paths.runId() + ":" + step + ":0";
-    }
-
-    private static ObjectNode intent(RunPaths paths, int step, String tool) {
-        ObjectNode d = Json.object().put("key", key(paths, step)).put("step", step).put("index", 0).put("tool", tool);
-        d.putObject("args").put("x", step);
-        return d;
+        return SdkRunFixture.waitingForApproval(new RunPaths(tmp.getRoot().toPath(), "run-sdk-1"));
     }
 
     @Test
@@ -57,8 +32,8 @@ public class SdkRunTest {
         assertEquals(2, state.steps().size());
         assertTrue(state.steps().get(0).finished());
         assertFalse(state.steps().get(1).finished());
-        assertTrue(state.steps().get(1).intents().get(0).uncertain());
-        assertEquals(RunState.Status.RUNNING, state.status());
+        assertTrue(state.steps().get(1).intents().get(0).waitingForApproval());
+        assertEquals(RunState.Status.WAITING_APPROVAL, state.status());
     }
 
     @Test
@@ -70,7 +45,8 @@ public class SdkRunTest {
         assertEquals(50, s.path("budget").path("maxSteps").asInt());
         assertEquals(2, s.path("toolCalls").asInt());
         assertEquals(1, s.path("toolCallsDone").asInt());
-        assertTrue(s.path("interrupted").asBoolean());
+        assertEquals("waiting", s.path("state").asText());
+        assertEquals(1, s.path("pendingApprovals").size());
         assertFalse(s.path("resumable").asBoolean());
     }
 

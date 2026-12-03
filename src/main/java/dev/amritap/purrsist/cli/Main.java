@@ -348,8 +348,10 @@ public final class Main {
         }
         boolean approve = !args.flag("deny");
         Approvals.record(paths.approvals(), key, approve, "cli");
-        System.out.println((approve ? "Approved " : "Denied ") + key
-                + ". A running worker picks this up; otherwise run: purrsist resume " + paths.runId());
+        String otherwise = "sdk".equals(RunView.summary(paths).path("source").asText())
+                ? "run your script again" : "run: purrsist resume " + paths.runId();
+        System.out.println((approve ? "Approved " : "Denied ") + key + ". A running worker picks this up; otherwise "
+                + otherwise);
         return OK;
     }
 

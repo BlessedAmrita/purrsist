@@ -5,9 +5,11 @@ import com.fasterxml.jackson.databind.JsonNode;
 import dev.amritap.purrsist.internal.Json;
 import dev.amritap.purrsist.internal.runtime.AgentRuntime;
 import dev.amritap.purrsist.internal.runtime.Approvals;
+import dev.amritap.purrsist.internal.runtime.Control;
 import dev.amritap.purrsist.internal.runtime.RunPaths;
 import dev.amritap.purrsist.job.JobLoader;
 import dev.amritap.purrsist.llm.LlmFactory;
+import dev.amritap.purrsist.testing.SdkRunFixture;
 import org.junit.After;
 import org.junit.Assume;
 import org.junit.Before;
@@ -21,6 +23,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Optional;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
@@ -95,6 +98,22 @@ public class DashboardServerTest {
         assertEquals(409, call("POST", "/api/runs/done/resume", true).statusCode());
         assertEquals(400, call("GET", "/api/runs/..%2F..%2Fetc", true).statusCode());
         assertEquals(404, call("GET", "/api/runs/nope", true).statusCode());
+    }
+
+    @Test
+    public void sdkRunsAreShownCanBeApprovedAndCancelledButNotResumedHere() throws Exception {
+        RunPaths paths = SdkRunFixture.waitingForApproval(new RunPaths(tmp.getRoot().toPath().resolve("runs"), "sdk-run"));
+        JsonNode run = Json.parse(call("GET", "/api/runs/sdk-run", true).body());
+        assertEquals("sdk", run.path("source").asText());
+        assertEquals("lr-sweep", run.path("job").asText());
+        HttpResponse<String> resume = call("POST", "/api/runs/sdk-run/resume", true);
+        assertEquals(409, resume.statusCode());
+        assertTrue(resume.body().contains("run the script again"));
+        String key = SdkRunFixture.key(paths, 1);
+        assertEquals(200, call("POST", "/api/runs/sdk-run/approvals/" + key + "?decision=approve", true).statusCode());
+        assertEquals(Optional.of(true), Approvals.find(paths.approvals(), key));
+        assertEquals(200, call("POST", "/api/runs/sdk-run/cancel", true).statusCode());
+        assertTrue(Control.cancelRequest(paths.control()).isPresent());
     }
 
     @Test

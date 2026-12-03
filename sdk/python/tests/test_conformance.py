@@ -11,13 +11,15 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import time
 from pathlib import Path
 
 import pytest
 
-from purrsist import _jsonl, _paths, _wal
+from purrsist import _jsonl, _paths, _wal, cli
 from purrsist._lock import RunActiveError, RunLock, is_held
+from purrsist._view import summarize
 from purrsist._wal import StepLog
 
 REPO = Path(__file__).resolve().parents[3]
@@ -122,8 +124,10 @@ def test_python_reads_a_java_written_run_and_approves_it(tmp_path: Path) -> None
         with pytest.raises(RunActiveError):
             RunLock.acquire(paths.lock, wait_seconds=0.2)
 
-        _jsonl.append(paths.approvals, {"key": request.data["key"], "decision": "approve",
-                                        "by": "python-test", "at": int(time.time() * 1000)})
+        waiting = summarize(paths)
+        assert (waiting.source, waiting.name, waiting.status) == ("job", "toy-lr-sweep", "WAITING_APPROVAL")
+        assert waiting.pending[0].approval_key == request.data["key"]
+        assert cli.main(["--runs-dir", str(runs), "approve", paths.run_id]) == 0
         out, err = worker.communicate(timeout=120)
         assert worker.returncode == 0, err
     finally:
@@ -138,3 +142,52 @@ def test_python_reads_a_java_written_run_and_approves_it(tmp_path: Path) -> None
     assert len(trace) == len(records)
     assert not is_held(paths.lock)
 
+
+
+SDK_APP = """
+import purrsist
+
+@purrsist.step()
+def plan(goal: str) -> dict:
+    return {"lr": 0.01}
+
+@purrsist.step(safe_to_repeat=False, needs_approval=True)
+def publish(report: dict) -> str:
+    return "published"
+
+@purrsist.workflow("interop")
+def main(goal: str) -> str:
+    return publish(plan(goal))
+
+print(main("check both languages"))
+"""
+
+
+def test_java_approves_a_waiting_python_workflow(tmp_path: Path) -> None:
+    runs = tmp_path / "runs"
+    env = {k: v for k, v in os.environ.items() if not k.startswith("PURRSIST_")}
+    env["PURRSIST_RUNS_DIR"] = str(runs)
+    script = subprocess.Popen([sys.executable, "-c", SDK_APP], cwd=tmp_path, env=env,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    try:
+        deadline = time.monotonic() + 60
+        while True:
+            assert script.poll() is None, script.communicate()
+            assert time.monotonic() < deadline, "the script never asked for approval"
+            ids = _paths.list_run_ids(runs)
+            if ids and summarize(_paths.RunPaths(runs, ids[0])).pending:
+                break
+            time.sleep(0.1)
+        run_id = ids[0]
+        line = status_line(java("status", runs=runs), run_id)
+        assert "WAITING_APPROVAL*" in line and "interop" in line
+        java("approve", run_id, runs=runs)
+        out, err = script.communicate(timeout=60)
+        assert script.returncode == 0, err
+        assert out.strip() == "published"
+    finally:
+        if script.poll() is None:
+            script.kill()
+    assert "COMPLETED" in status_line(java("status", runs=runs), run_id)
+    trace = java("trace", run_id, runs=runs)
+    assert "Run started: interop (python)" in trace and "Approved: publish" in trace and "Run completed" in trace

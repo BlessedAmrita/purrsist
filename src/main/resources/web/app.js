@@ -309,11 +309,16 @@ async function renderDetail(runId) {
   // banner: the one thing to know right now
   const banner = $("d-banner");
   let text = "";
-  if (state === "interrupted") text = "No worker is running this run. Resume it below, or with: purrsist resume " + run.runId;
+  const sdk = run.source === "sdk";
+  if (state === "interrupted") text = sdk
+    ? "Your script is not running. Run it again (same command): it continues from the log."
+    : "No worker is running this run. Resume it below, or with: purrsist resume " + run.runId;
   else if (run.cancelRequested) text = "Cancel requested. The worker stops before its next step.";
   else if (state === "failed") text = "Failed: " + run.failReason;
   else if (state === "cancelled") text = "Cancelled: " + (run.cancelReason || "");
   else if (state === "completed") text = run.finalText || "Completed.";
+  else if (run.resumes > 0 && sdk) text = "Picked up again " + run.resumes + " time" + (run.resumes === 1 ? "" : "s")
+    + " after a crash or stop. Finished steps were replayed from the log, not redone.";
   else if (run.resumes > 0) text = "Picked up again " + run.resumes + " time" + (run.resumes === 1 ? "" : "s")
     + " after a crash or pause. " + run.reusedResults + " finished result" + (run.reusedResults === 1 ? " was" : "s were") + " reused, not redone.";
   banner.hidden = !text;
@@ -445,15 +450,25 @@ function renderLegend(state, budget, run) {
 
 function renderGauges(run) {
   const b = run.budget || {};
+  const steps = gauge("Steps " + run.steps + " / " + b.maxSteps, b.maxSteps ? (100 * run.steps) / b.maxSteps : 0, undefined, "budget");
+  // An SDK run has no token budget and no known number of steps ahead, so only the step budget applies.
+  if (run.source === "sdk") {
+    $("gauges").replaceChildren(steps);
+    return;
+  }
   $("gauges").replaceChildren(
-    gauge("Steps " + run.steps + " / " + b.maxSteps, b.maxSteps ? (100 * run.steps) / b.maxSteps : 0, undefined, "budget"),
+    steps,
     gauge("Tokens " + run.tokens.toLocaleString(), b.maxTokens ? (100 * run.tokens) / b.maxTokens : 0, undefined, "budget"),
     gauge("Progress", run.progress),
   );
 }
 
 function renderKeywords(run) {
-  const words = [
+  const words = run.source === "sdk" ? [
+    run.active ? "Script running" : "Script not running",
+    "Picked up " + run.resumes + "×",
+    "Python SDK",
+  ] : [
     run.active ? "Worker active" : "No worker",
     "Picked up " + run.resumes + "×",
     "Reused " + run.reusedResults,

@@ -28,6 +28,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.Executors;
 import java.util.regex.Pattern;
 
@@ -190,7 +191,8 @@ public final class DashboardServer {
 
     private void cancel(HttpExchange ex, RunPaths paths) throws IOException {
         ObjectNode summary = RunView.summary(paths);
-        if (!summary.path("active").asBoolean() && !summary.path("resumable").asBoolean()) {
+        // Checked by status, not "resumable": an SDK run is never resumable from here, yet can be cancelled.
+        if (Set.of("COMPLETED", "FAILED", "CANCELLED").contains(summary.path("status").asText())) {
             send(ex, 409, error("This run has already finished"));
             return;
         }
@@ -211,6 +213,10 @@ public final class DashboardServer {
         ObjectNode summary = RunView.summary(paths);
         if (summary.path("active").asBoolean()) {
             send(ex, 409, error("A worker is already running this run"));
+            return;
+        }
+        if ("sdk".equals(summary.path("source").asText())) {
+            send(ex, 409, error("This run belongs to a script using the Python SDK: run the script again to continue it"));
             return;
         }
         if (!summary.path("resumable").asBoolean()) {

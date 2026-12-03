@@ -103,6 +103,10 @@ public final class TerminalView {
                             + (p.path("key").asText().contains("~") ? " (or --deny)" : "")
                             + "   or use the dashboard")).append('\n');
         }
+        if ("sdk".equals(run.path("source").asText()) && "interrupted".equals(state)) {
+            out.append('\n').append(dim(" Script not running. Run it again (same command) to continue."))
+                    .append('\n');
+        }
         if (run.path("resumable").asBoolean() && "interrupted".equals(state)) {
             out.append('\n').append(dim(" Worker stopped. Continue with: purrsist resume " + run.path("runId").asText()))
                     .append('\n');
