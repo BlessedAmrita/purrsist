@@ -12,6 +12,13 @@ disconnects, out-of-memory, kill -9) the work is lost. Restarting from scratch:
 
 Purrsist makes every step durable, so a run resumes exactly where it stopped.
 
+**None of this is new.** Durable execution is what Temporal and DBOS do for general
+programs (record each step, replay the recorded results after a crash, keep the code
+between steps deterministic), and LangGraph's checkpointers do it for agent graphs.
+Write-ahead logs, idempotency keys and event sourcing are decades old. Purrsist is a small,
+single-machine version for long AI agent jobs, built to be read, with its crash safety
+measured rather than claimed (see RESULTS.md).
+
 ## The core idea in one picture
 
 ```
@@ -254,11 +261,48 @@ stdio transport (JSON-RPC 2.0, one message per line, the server is a child proce
   weight). The web page and `purrsist watch` only draw it, so they can never disagree.
 - **The same goes for sprites** (`web/sprites.json`, used by the page, the terminal and the
   README pictures) and **the version** (only in `pom.xml`, read back from the jar's manifest).
-- **Scripts and MCP servers do not get the Gemini key.** They inherit your environment, so
+- **Scripts and MCP servers do not get the LLM key** (`GEMINI_API_KEY`, or the variable
+  an OpenAI-compatible job names in `apiKeyEnv`). They inherit your environment, so
   their own settings keep working, but Purrsist removes its own secret first (`ChildEnv`).
 - **Every dashboard response** carries the same security headers from one place: a strict
   Content Security Policy that also forbids framing (no clickjacking on Approve), no
   Referer (the address holds the token), and nosniff. See SECURITY.md.
+
+### 23. Your own agent loop: a Python library, not a server
+A job file only fits agents Purrsist runs itself. Most people already have a loop: their
+model, their prompts, their tools. The SDK (`sdk/python`) puts the same rules around that
+loop, the way DBOS does for Python functions: `@workflow` on the loop, `@step` on each
+model call and tool.
+- **A library, not a server or a Java dependency.** It writes the run folder itself, in
+  the format both runtimes follow (`docs/LOG_FORMAT.md`), so the Java dashboard and CLI
+  show SDK runs without any connection between the two. Rejected: a Python client for a
+  Java server (one more process to keep alive, the opposite of crash-safe and simple).
+- **Standard library only.** Nothing to conflict with your project's packages.
+- **Resume = run the script again.** The script is the only thing that can rebuild your
+  Python objects, so Java never resumes an SDK run; it says "run your script again".
+- **JSON only, never pickle.** Arguments and results must be JSON: the log stays
+  readable by both languages and by people, and loading a log can never run code.
+  The cost: model steps return plain dicts, not the provider's objects.
+- **A step is identified by its position and its arguments.** On resume the N-th step call
+  must have the same name and the same argument hash as the N-th recorded step, or the
+  run stops with `WorkflowChanged` instead of handing back a result for different work.
+  This is Temporal's determinism rule, checked rather than trusted.
+- **A workflow is identified by its name and inputs**, like a DBOS workflow ID: an
+  unfinished run with the same inputs is continued, a completed one returns its recorded
+  result, other inputs ask you to finish or cancel the old run (or `PURRSIST_FRESH=1`).
+  Without the "completed" rule, a kill right after the run completed (before the script
+  printed anything) made the rerun start a new run and publish again; a crash test covers it.
+- **Safe to repeat is the default; side effects say so.** `safe_to_repeat=False` logs
+  `TOOL_STARTED` before running, as for MCP tools (21): if a crash hides whether it ran,
+  it reruns only with `honors_key=True`, otherwise a person is asked.
+- **Failures reach your code as `StepFailed`**, with the original type and message, so the
+  agent can tell the model "that failed" and carry on. The failure is recorded only once
+  your code moves past it: if the script dies instead, the step simply runs again.
+- **POSIX record locks (`lockf`), not `flock`.** Java's `FileChannel.lock` takes `fcntl`
+  record locks, so only `lockf` excludes it; `flock` locks would not see each other. A
+  conformance test checks that each side sees the other's lock.
+- **Two implementations, one spec, tested against each other.** CI builds the jar and runs
+  Python tests that make Java read, approve and refuse Python runs, and the reverse.
 
 ## How it's tested
 
@@ -269,6 +313,9 @@ stdio transport (JSON-RPC 2.0, one message per line, the server is a child proce
 | Random real crashes | `purrsist bench`: real worker processes killed with SIGKILL (with their scripts) at random times, up to 3 times per trial |
 | The publish window | `purrsist bench --targeted`: every trial dies right after the report was published but before that was logged. Random kills almost never land in this few-millisecond window, so it gets its own deterministic test |
 | MCP calls | `McpTest` runs the example tracker as a real MCP server: crash mid-call (asks, and "no" leaves no duplicate), crash before the call (runs it without asking), a server that honours the key (repeats safely), timeouts (not retried). `purrsist bench --mcp` does the same with random SIGKILLs |
+| Python SDK | pytest: log, lock and JSONL unit tests; workflows; approvals; and SIGKILL crash tests at 27 named points (plus a crash during resume, and one after every single result) (`PURRSIST_CRASH_AT`) that count side effects in files outside the run folder |
+| Both languages | `test_conformance.py` runs the real jar against Python-written runs and the reverse |
+| SDK, random kills | `sdk/python/bench/crash_bench.py`: the same agent loop with and without the SDK, killed at a random moment and rerun |
 | Baseline | `--naive` repeats the same trials but restarts from scratch after each kill, as a brand-new run. Without the log there's no stable step identity, so idempotency keys are lost as well |
 
 ## Limits
@@ -287,5 +334,9 @@ stdio transport (JSON-RPC 2.0, one message per line, the server is a child proce
   resources, prompts or sampling). The server's tool list is not snapshotted: if a server
   drops a tool between a crash and a resume, that call fails visibly.
 - **Windows:** folder fsync is skipped; the rename relies on NTFS journaling.
-- **Gemini client:** request and response handling is unit-tested against recorded JSON
-  but was not run against the live API while building. Check it with a real key.
+- **Python SDK:** one step at a time per workflow (parallel steps would need a different
+  step identity than "position"); one machine; step arguments and results are stored in
+  plain text, so never pass secrets as arguments.
+- **LLM providers checked live:** Gemini and Groq, through both runtimes. Ollama and
+  OpenAI's own API use the same OpenAI-compatible client and are tested against a fake
+  server only.

@@ -152,6 +152,23 @@ again. A step that raised `purrsist.Permanent` gets `TOOL_RESULT` straight away 
 `TOOL_RESULT.output` holds the step's full return value. It is never shortened,
 because replay depends on it.
 
+#### Which run a workflow call uses
+
+A workflow is identified by its name and its inputs (as DBOS identifies a workflow by its
+ID). When a workflow is called, and `PURRSIST_FRESH` is not `1`:
+
+"Newest" means the latest `RUN_STARTED.at`, then the larger run id.
+
+1. If the newest unfinished run (no final record), of any source, whose name equals the
+   workflow's name exists: if it is not an SDK run, the call is refused. If its
+   `control.jsonl` holds a cancel request, `RUN_CANCELLED` is appended and the search
+   starts again. Otherwise it is continued if its `inputs` are equal, and refused if not.
+2. Otherwise, if the newest finished SDK run of that workflow with equal `inputs` ended
+   with `RUN_COMPLETED`, its `output` is returned and nothing is written.
+3. Otherwise a new run is created.
+
+`inputs` are compared as JSON values. `PURRSIST_FRESH=1` always creates a new run.
+
 ## approvals.jsonl and control.jsonl
 
 One JSON object per line, UTF-8, `\n` after each. Several processes may append, so an

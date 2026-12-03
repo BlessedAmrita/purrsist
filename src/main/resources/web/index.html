@@ -86,6 +86,27 @@
       </div>
 
       <div class="block">
+        <p class="eyebrow">Two ways to use it</p>
+        <div class="where two">
+          <div class="where-card">
+            <p class="step-num">A · Your own agent loop</p>
+            <p>Python. Keep your code and your LLM: mark the loop and each step.</p>
+            <code>@purrsist.workflow  @purrsist.step</code>
+            <p>Crashed? Run the same command again.</p>
+            <code>python agent.py</code>
+          </div>
+          <div class="where-card">
+            <p class="step-num">B · A job file</p>
+            <p>No code. Purrsist's agent runs the scripts you list.</p>
+            <code>purrsist run job.yaml</code>
+            <p>Crashed? Continue every stopped run.</p>
+            <code>purrsist resume --all</code>
+          </div>
+        </div>
+        <p class="meta">Both write the same run folder, so both show up here.</p>
+      </div>
+
+      <div class="block">
         <p class="eyebrow">Watch it anywhere</p>
         <div class="where">
           <div class="where-card"><p class="step-num">Browser</p><p>You are here.</p><code>purrsist serve</code></div>
@@ -111,7 +132,7 @@
         <div class="read-grid">
           <div class="read-item"><svg data-sprite="leap-1" role="img" aria-label="Leaping cat"></svg><p><b>Leaping</b>: running. Its place on the rooftops is progress.</p></div>
           <div class="read-item"><svg data-sprite="sit-1" role="img" aria-label="Sitting cat"></svg><p><b>Sitting</b>: waiting for your approval (or done, next to the open can).</p></div>
-          <div class="read-item"><svg data-sprite="sleep-1" role="img" aria-label="Sleeping cat"></svg><p><b>Asleep</b>: the worker stopped (crash, pause or cancel). Press Resume.</p></div>
+          <div class="read-item"><svg data-sprite="sleep-1" role="img" aria-label="Sleeping cat"></svg><p><b>Asleep</b>: the worker stopped (crash, pause or cancel). Press Resume, or for a Python run, run your script again.</p></div>
           <div class="read-item"><svg data-sprite="fall-1" role="img" aria-label="Fallen cat"></svg><p><b>Toppled</b>: the run failed. The timeline says why.</p></div>
           <div class="read-item"><svg data-sprite="sit-2" role="img" aria-label="Chunky cat"></svg><p><b>Skinny to chunky</b>: how much of its step and token budget it has eaten.</p></div>
           <div class="read-item"><svg data-sprite="kibble" role="img" aria-label="Kibble"></svg><p><b>Kibble</b>: tool calls still to do. <b>The can</b> is the report.</p></div>

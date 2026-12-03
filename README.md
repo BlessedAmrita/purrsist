@@ -15,6 +15,49 @@ Purrsist writes every step to disk *before* doing it (*purr + persist*), so
 
 <p><img src="docs/img/desktop-running.png" width="100%" alt="Dashboard: a run in progress, shown as a calico cat crossing rooftops"></p>
 
+## Two ways to use Purrsist
+
+Both write the same run folder, so the dashboard, `status`, `approve` and `cancel` work
+on either.
+
+**A. Your own agent loop, in Python.** You keep your code, your LLM and your prompts.
+
+1. Install the SDK (standard library only, Python 3.10+). Install it from GitHub: the
+   `purrsist` name on PyPI belongs to an unrelated package.
+   ```bash
+   pip install "git+https://github.com/BlessedAmrita/purrsist#subdirectory=sdk/python"
+   ```
+2. Mark the model call and each tool as a step, and the loop as a workflow:
+   ```python
+   import purrsist
+
+   @purrsist.step(retries=3)                                  # safe to repeat
+   def ask_model(messages: list[dict]) -> dict: ...           # return plain dicts, not SDK objects
+
+   @purrsist.step(safe_to_repeat=False, needs_approval=True)  # waits for your yes
+   def publish(report: str) -> str: ...
+
+   @purrsist.workflow("my-agent")
+   def main(goal: str) -> str: ...                            # your loop, calling the steps
+   ```
+3. Run `python agent.py`. If it dies, run the **same command** again: finished steps
+   return their recorded results, and it carries on.
+4. Approve waiting steps with `python -m purrsist approve <run-id>`, or in the dashboard.
+
+<p><img src="docs/img/desktop-sdk-run.png" width="100%" alt="Dashboard showing a Python SDK run of a Gemini agent, waiting for approval to publish its report"></p>
+
+Try it with no key: `python examples/sdk/crash_demo.py`, twice. Real agents for Gemini,
+Groq and Ollama are in [examples/sdk](examples/sdk); details in
+[sdk/python](sdk/python/README.md).
+
+**B. A job file, no code.** Purrsist's own agent runs your training scripts.
+
+1. Build it (see [Install](#install)).
+2. `purrsist init my-sweep`, then edit `my-sweep/job.yaml` and `train.py`.
+3. `purrsist run my-sweep/job.yaml`. If it dies: `purrsist resume --all`.
+
+<p><img src="docs/img/how-it-works.svg" width="100%" alt="How Purrsist works: two ways in, a job.yaml run by the Java worker or your own Python script with the SDK. Both write steps to the same run folder on disk, fsynced before acting; the worker asks the LLM (Gemini, Groq or Ollama), runs your scripts and MCP tools with idempotency keys, and waits for your approval on risky steps; the dashboard reads the run folder and writes approvals and cancels to their own files."></p>
+
 ## Install
 
 Needs Java 21, Maven and Python 3.
@@ -36,7 +79,7 @@ purrsist demo      # a run crashes on purpose and recovers, with commentary (1 m
 purrsist serve     # prints a dashboard link; open it in your browser
 ```
 
-## Use it for your own work
+## Use it for your own work (job file)
 
 ```bash
 purrsist init my-sweep             # makes my-sweep/job.yaml and my-sweep/train.py
@@ -51,7 +94,8 @@ Then:
 2. **Edit `job.yaml`:** the goal, your script's parameters and their types, the grid to try,
    which steps need your approval, and budgets.
 3. **Optional, let a real model plan it:** switch `llm` to Gemini (the file shows how) and
-   `export GEMINI_API_KEY=...` first. The key is never stored in the job file or the log.
+   `export GEMINI_API_KEY=...` first, or to any OpenAI-compatible server such as Groq or
+   Ollama ([examples/sweep](examples/sweep)). The key is never stored in the job file or the log.
 4. **Optional, outside tools:** add MCP servers (see below).
 
 If anything stops it, `purrsist resume --all` continues every unfinished run, reusing
@@ -60,7 +104,7 @@ PyTorch training script.
 
 The agent can only run scripts listed in the job file, with the declared, typed
 parameters. It can't pass its own commands or flags. Your scripts never receive the
-Gemini key.
+LLM key.
 
 ## Watch your runs
 
@@ -99,9 +143,8 @@ from your local network: put `networkingMode=mirrored` under `[wsl2]` in `%UserP
 
 ## How it works
 
-<p><img src="docs/img/how-it-works.svg" width="100%" alt="How Purrsist works: you start a job; the worker writes every step to steps.wal on disk and fsyncs it before acting, asks the LLM (Gemini), runs your Python scripts with idempotency keys, and waits for your approval on risky steps; the dashboard reads the log and writes approvals and cancels to their own files."></p>
-
-The stickers show which technology does which job. In code, the loop is:
+The picture under [Two ways](#two-ways-to-use-purrsist) shows which technology does which
+job. In code, the loop is (the Python SDK does the same around each `@step`):
 
 ```
 for every tool call:
@@ -160,8 +203,20 @@ de-duplicates on Purrsist's key gets both.
 
 Purrsist's extra training runs are runs that were *in progress* when killed; that work was
 lost anyway. A *finished* run is never repeated. The cost of safety is about 0.2 ms per
-log record (an fsync), against agent steps that take seconds. Full output:
-[docs/RESULTS.md](docs/RESULTS.md).
+log record (an fsync), against agent steps that take seconds.
+
+The Python SDK, same idea: an agent loop (12 model calls, 5 trainings, 5 tracker rows, one
+publish) killed with `SIGKILL` at a random moment, then started again with the same command:
+
+| 100 trials each | With Purrsist | Same loop, no Purrsist |
+|---|---:|---:|
+| Every side effect exactly once | **100 / 100** | 26 / 100 |
+| Duplicate tracker rows | **0** | 195 |
+| Duplicate publishes | **0** | 4 |
+| Extra model calls per kill | **0.43** | 5.09 |
+| Extra training runs per kill | **0.34** | 2.59 |
+
+Full output: [docs/RESULTS.md](docs/RESULTS.md).
 
 ## Use MCP tools
 
@@ -221,6 +276,9 @@ want. (Not tested here; it needs a MATLAB licence.)
 
 Exit codes: 0 completed, 1 failed or error, 2 bad usage, 3 waiting for approval, 4 cancelled.
 
+Without Java, `python -m purrsist list | status [id] | approve <id> | deny <id> | cancel <id>`
+does the same for any run folder (SDK or job file).
+
 ## Project layout
 
 ```
@@ -238,9 +296,12 @@ src/main/java/dev/amritap/purrsist/
   tui/                The terminal view (purrsist watch)
   bench/              CrashTester
   cli/                Main, Demo, Init
-docs/                 DESIGN.md, RESULTS.md, img/, diagram/ (draws the README pictures)
+sdk/python/           the Python SDK (src/purrsist), its tests and crash benchmark (bench/)
+docs/                 DESIGN.md, LOG_FORMAT.md (the run folder, for both runtimes), RESULTS.md,
+                      img/, diagram/ (draws the README pictures)
 bin/purrsist          launcher: link it into ~/.local/bin to type `purrsist`
-examples/             toy sweep, Gemini sweep, MCP tracker, template for your own training script
+examples/             toy sweep, Gemini/Groq/Ollama sweeps, MCP tracker, a PyTorch adapter,
+                      sdk/ (agent loops with the Python SDK)
 ```
 
 ## More
@@ -252,8 +313,9 @@ examples/             toy sweep, Gemini sweep, MCP tracker, template for your ow
 ## Limits
 
 Single machine; the log grows without compaction; external services need to accept
-idempotency keys for exactly-once effects beyond Purrsist's own tools; MCP over stdio only. The Gemini client is
-tested against recorded JSON and should be checked with a real key. Details in
+idempotency keys for exactly-once effects beyond Purrsist's own tools; MCP over stdio only.
+The Python SDK runs one step at a time (no parallel steps), and step arguments and
+results are stored in plain text in the run folder. Details in
 [docs/DESIGN.md](docs/DESIGN.md#limits).
 
 ## License
