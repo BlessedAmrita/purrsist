@@ -1,0 +1,52 @@
+# The toy learning-rate sweep, plus an experiment tracker reached over MCP.
+# Runs with no API key: the "scripted" LLM logs every successful run to the tracker.
+name: toy-sweep-with-tracker
+goal: >
+  Find the learning rate with the best validation accuracy. Try every value in the
+  grid with two seeds, log each successful run to the experiment tracker, then
+  publish a short report with a ranked table.
+
+tools:
+  run_script:
+    scripts:
+      train:
+        command: [python3, ../sweep/toy_train.py]
+        params:
+          lr: number
+          seed: integer
+  summarize_results: {}
+  publish_report:
+    outputDir: reports
+  mcp:
+    servers:
+      tracker:
+        command: [python3, tracker_server.py, --data, tracker-data]
+        # Allow-list: only these tools reach the agent, whatever else the server offers.
+        tools: [log_experiment, list_experiments]
+        # Reading is harmless to repeat. Logging is not: if a crash hits mid-call,
+        # Purrsist asks you before logging again instead of guessing.
+        safeToRepeat: [list_experiments]
+        # Set to true if the server de-duplicates on Purrsist's idempotency key
+        # (this one does when started with --honor-keys).
+        honorsIdempotencyKey: false
+
+approval: [publish_report]
+
+budgets:
+  maxSteps: 10
+  maxTokens: 100000
+  toolTimeoutSeconds: 60
+  maxRetriesPerTool: 2
+  retryBackoffMillis: [500, 2000]
+  approvalPollMillis: 1000
+
+llm:
+  provider: scripted
+  sweep:
+    script: train
+    metric: val_acc
+    reportTitle: Learning-rate sweep
+    logTool: tracker__log_experiment
+    grid:
+      lr: [0.0003, 0.001, 0.003, 0.01, 0.03, 0.5]
+      seed: [1, 2]

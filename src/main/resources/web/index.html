@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>purrsist</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="/fonts/press-start-2p.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <header class="masthead">
+    <a class="brand" href="#" aria-label="Purrsist home: all runs">
+      <svg class="logo" data-sprite="logo" role="img" aria-label="Purrsist logo: a floppy disk with a calico cat face"></svg>
+      <span class="wordmark">purrsist<span class="dot">.</span></span>
+      <span class="tagline">Crash-safe runs for AI agents. Kill it anytime: it lands on its feet.</span>
+    </a>
+    <nav class="nav" aria-label="Main">
+      <a class="navlink" id="nav-runs" href="#">Runs</a>
+      <a class="navlink" id="nav-guide" href="#guide">Guide</a>
+      <button class="btn small" id="open-commands" type="button">Commands</button>
+    </nav>
+  </header>
+
+  <main>
+    <p id="notice" class="notice" hidden></p>
+
+    <!-- Runs list -->
+    <section id="list">
+      <div id="welcome" class="welcome" hidden>
+        <svg data-sprite="sit-1" role="img" aria-label="Calico cat"></svg>
+        <div>
+          <p class="welcome-title">New here?</p>
+          <p>Purrsist keeps long AI agent jobs safe from crashes. The guide takes a minute.</p>
+        </div>
+        <div class="welcome-actions">
+          <a class="btn primary" href="#guide">Read the guide</a>
+          <button class="link" id="welcome-close" type="button">Hide</button>
+        </div>
+      </div>
+      <div class="section-head">
+        <p class="eyebrow">Runs</p>
+        <span id="conn" class="meta"></span>
+      </div>
+      <div id="runs" class="runs"></div>
+    </section>
+
+    <!-- The guide: what Purrsist is and how to use it -->
+    <section id="guide" hidden>
+      <div class="hero">
+        <p class="eyebrow">Guide</p>
+        <h2 class="hero-title">Long AI agent jobs crash.<br>Purrsist makes them land on their feet.</h2>
+        <p class="hero-text">Every step is saved to disk before it happens. Kill it, close the
+          laptop, lose the network: it picks up where it stopped, and nothing is done twice.</p>
+      </div>
+
+      <div class="steps3">
+        <div class="step-card">
+          <svg data-sprite="leap-1" role="img" aria-label="Cat leaping"></svg>
+          <p class="step-num">1 · Write it down</p>
+          <p>Each step is saved before it runs.</p>
+        </div>
+        <div class="step-card">
+          <svg data-sprite="sleep-1" role="img" aria-label="Cat asleep"></svg>
+          <p class="step-num">2 · Crash anytime</p>
+          <p>kill -9, sleep, outage: the log survives.</p>
+        </div>
+        <div class="step-card">
+          <svg data-sprite="sit-1" role="img" aria-label="Cat sitting"></svg>
+          <p class="step-num">3 · Land on its feet</p>
+          <p>Finished steps are reused, never redone.</p>
+        </div>
+      </div>
+
+      <div class="block">
+        <p class="eyebrow">What it does</p>
+        <div class="features">
+          <div class="feature"><svg data-sprite="sleep-1" role="img" aria-label="Sleeping cat"></svg><p><b>Crash-safe</b>Resumes where it stopped.</p></div>
+          <div class="feature"><svg data-sprite="canOpen" role="img" aria-label="Open can"></svg><p><b>Never twice</b>Every action has a key.</p></div>
+          <div class="feature"><svg data-sprite="sit-1" role="img" aria-label="Sitting cat"></svg><p><b>You approve</b>Risky steps wait for you.</p></div>
+          <div class="feature"><svg data-sprite="kibble" role="img" aria-label="Kibble"></svg><p><b>Budgets</b>Step and token limits.</p></div>
+          <div class="feature"><svg data-sprite="logo" role="img" aria-label="Purrsist logo"></svg><p><b>MCP tools</b>Asks before repeating.</p></div>
+          <div class="feature"><svg data-sprite="fall-1" role="img" aria-label="Fallen cat"></svg><p><b>Crash-tested</b>501 kills, 0 duplicates.</p></div>
+        </div>
+      </div>
+
+      <div class="block">
+        <p class="eyebrow">Watch it anywhere</p>
+        <div class="where">
+          <div class="where-card"><p class="step-num">Browser</p><p>You are here.</p><code>purrsist serve</code></div>
+          <div class="where-card"><p class="step-num">Phone</p><p>Same Wi-Fi, open the "Phone" link it prints.</p><code>purrsist serve --host 0.0.0.0</code><p class="soon">Coming soon: scan a QR code instead.</p></div>
+          <div class="where-card"><p class="step-num">Terminal</p><p>The same cat, in text.</p><code>purrsist watch &lt;run-id&gt;</code></div>
+        </div>
+      </div>
+
+      <div class="block">
+        <p class="eyebrow">Try it in two minutes</p>
+        <ol class="howto">
+          <li><span>Build it once (Java 21 and Maven).</span><code>mvn package</code></li>
+          <li><span>Make <b>purrsist</b> a command (once, from the project folder).</span><code>mkdir -p ~/.local/bin &amp;&amp; ln -sf "$PWD/bin/purrsist" ~/.local/bin/purrsist</code></li>
+          <li><span>Watch a run crash on purpose and recover.</span><code>purrsist demo</code></li>
+          <li><span>Open this dashboard (you are probably here already).</span><code>purrsist serve</code></li>
+          <li><span>Start a sweep. It stops before publishing and waits for you: approve it on its page.</span><code>purrsist run examples/sweep/toy-sweep.yaml</code></li>
+        </ol>
+        <button class="btn" id="guide-commands" type="button">See every command</button>
+      </div>
+
+      <div class="block">
+        <p class="eyebrow">Reading a run</p>
+        <div class="read-grid">
+          <div class="read-item"><svg data-sprite="leap-1" role="img" aria-label="Leaping cat"></svg><p><b>Leaping</b>: running. Its place on the rooftops is progress.</p></div>
+          <div class="read-item"><svg data-sprite="sit-1" role="img" aria-label="Sitting cat"></svg><p><b>Sitting</b>: waiting for your approval (or done, next to the open can).</p></div>
+          <div class="read-item"><svg data-sprite="sleep-1" role="img" aria-label="Sleeping cat"></svg><p><b>Asleep</b>: the worker stopped (crash, pause or cancel). Press Resume.</p></div>
+          <div class="read-item"><svg data-sprite="fall-1" role="img" aria-label="Fallen cat"></svg><p><b>Toppled</b>: the run failed. The timeline says why.</p></div>
+          <div class="read-item"><svg data-sprite="sit-2" role="img" aria-label="Chunky cat"></svg><p><b>Skinny to chunky</b>: how much of its step and token budget it has eaten.</p></div>
+          <div class="read-item"><svg data-sprite="kibble" role="img" aria-label="Kibble"></svg><p><b>Kibble</b>: tool calls still to do. <b>The can</b> is the report.</p></div>
+        </div>
+      </div>
+
+      <div class="block">
+        <p class="eyebrow">Your own job</p>
+        <ol class="howto">
+          <li><span>Make a job folder with a job file and a script template.</span><code>purrsist init my-sweep</code></li>
+          <li><span>Run it as it is: it works before you change anything.</span><code>purrsist run my-sweep/job.yaml</code></li>
+          <li><span>Put your real work in <b>train()</b> in my-sweep/train.py, and change the grid, approvals and budgets in my-sweep/job.yaml. The README explains every field.</span></li>
+          <li><span>Something stopped it? Continue every unfinished run, reusing finished steps.</span><code>purrsist resume --all</code></li>
+        </ol>
+      </div>
+
+      <div class="block">
+        <p class="eyebrow">Safety</p>
+        <ul class="ticks">
+          <li>Only this computer, and only with the token in your link (keep it private).</li>
+          <li>Steps under <code>approval</code> never run without a yes.</li>
+          <li>Unsure whether a tool ran before a crash? It asks you.</li>
+          <li>API keys stay in environment variables, never in the log or your scripts.</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- One run -->
+    <section id="detail" hidden>
+      <button id="back" class="link" type="button">&larr; All runs</button>
+
+      <div class="device">
+        <div class="screen">
+          <svg id="scene" viewBox="0 0 200 80" shape-rendering="crispEdges" role="img" aria-labelledby="scene-title">
+            <title id="scene-title">Run progress</title>
+          </svg>
+        </div>
+      </div>
+
+      <div class="run-head">
+        <div>
+          <h2 id="d-title"></h2>
+          <p id="d-goal" class="meta"></p>
+        </div>
+        <span id="d-status" class="status"></span>
+      </div>
+
+      <div id="d-banner" class="banner" hidden></div>
+      <div id="d-approvals"></div>
+      <div id="d-actions" class="actions"></div>
+
+      <div class="sheet">
+        <div class="cell">
+          <p class="eyebrow">System</p>
+          <div id="legend" class="legend"></div>
+        </div>
+        <div class="cell">
+          <p class="eyebrow">Budget state</p>
+          <div id="weights" class="legend"></div>
+        </div>
+        <div class="cell">
+          <p class="eyebrow">Items</p>
+          <div id="items" class="legend"></div>
+        </div>
+      </div>
+
+      <div class="sheet two">
+        <div class="cell">
+          <p class="eyebrow">Budget gauge</p>
+          <div id="gauges"></div>
+        </div>
+        <div class="cell">
+          <p class="eyebrow">Keywords</p>
+          <div id="keywords" class="pills"></div>
+        </div>
+      </div>
+
+      <div class="block" id="results-block" hidden>
+        <p class="eyebrow">Results</p>
+        <div id="chart"></div>
+      </div>
+
+      <div class="block" id="report-block" hidden>
+        <p class="eyebrow">Report</p>
+        <article id="report" class="report"></article>
+      </div>
+
+      <div class="block" id="timeline-block">
+        <p class="eyebrow">Timeline</p>
+        <ol id="timeline" class="timeline collapsed"></ol>
+        <button id="tl-toggle" class="link" type="button" hidden></button>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <span class="swatch s1"></span><span class="swatch s2"></span><span class="swatch s3"></span>
+    <span class="swatch s4"></span><span class="swatch s5"></span><span class="swatch s6"></span><span class="swatch s7"></span>
+    <span class="meta">purrsist · every step written down first · Apache-2.0 · fonts: Press Start 2P, Pixelify Sans, VT323 (OFL)</span>
+  </footer>
+
+  <dialog id="commands" class="modal" aria-labelledby="commands-title">
+    <div class="modal-head">
+      <h2 id="commands-title">Commands</h2>
+      <button class="btn small" id="close-commands" type="button">Close</button>
+    </div>
+    <p class="meta">Run them from the project folder. <code>purrsist</code> means
+      <code>java -jar target/purrsist.jar</code>, or the launcher from the guide.</p>
+    <div id="command-list"></div>
+  </dialog>
+
+  <script src="/app.js"></script>
+</body>
+</html>

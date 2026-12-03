@@ -1,0 +1,47 @@
+# A Purrsist job. Made by `purrsist init`; edit anything.
+# Run it:      purrsist run __DIR__/job.yaml
+# Watch it:    purrsist serve   (or: purrsist watch <run-id>)
+name: __NAME__
+goal: >
+  Find the settings with the best score. Try every combination in the grid,
+  then publish a short report with a ranked table.
+
+tools:
+  run_script:
+    scripts:
+      # The only script the agent may run, and the only parameters it may pass.
+      train:
+        command: [python3, train.py]
+        params:
+          lr: number
+          seed: integer
+  summarize_results: {}
+  publish_report:
+    outputDir: reports
+
+# These steps wait for a person (the dashboard's Approve button, or `purrsist approve`).
+approval: [publish_report]
+
+budgets:
+  maxSteps: 10
+  maxTokens: 100000
+  toolTimeoutSeconds: 3600
+  maxRetriesPerTool: 2
+  retryBackoffMillis: [500, 2000]
+  approvalPollMillis: 1000
+
+# "scripted" plans the grid sweep below with no API key: good for a first run.
+# To let a real model plan it, replace this block with:
+#   llm:
+#     provider: gemini
+#     model: gemini-2.5-flash      # check current names in Google AI Studio
+# and run `export GEMINI_API_KEY=...` first (the key is never saved anywhere).
+llm:
+  provider: scripted
+  sweep:
+    script: train
+    metric: score
+    reportTitle: __NAME__ results
+    grid:
+      lr: [0.001, 0.01, 0.1]
+      seed: [1, 2]

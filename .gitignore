@@ -1,0 +1,15 @@
+target/
+build/
+runs/
+reports/
+bench-work*/
+bench-results*.md
+*.class
+.idea/
+*.iml
+.vscode/
+__pycache__/
+tracker-data/
+
+# Windows adds these when files come from a download
+*:Zone.Identifier

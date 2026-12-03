@@ -1,0 +1,41 @@
+# Same job, planned by Gemini. Needs: export GEMINI_API_KEY=...
+name: gemini-sweep-with-tracker
+goal: >
+  Find the learning rate with the best validation accuracy for the train script.
+  Try at least five learning rates between 0.0001 and 0.1, each with seeds 1 and 2.
+  Log every successful run with tracker__log_experiment. Then call summarize_results
+  with metric val_acc and publish a short report with a ranked table. List failed
+  runs separately; never treat them as zero.
+
+tools:
+  run_script:
+    scripts:
+      train:
+        command: [python3, ../sweep/toy_train.py]
+        params:
+          lr: number
+          seed: integer
+  summarize_results: {}
+  publish_report:
+    outputDir: reports
+  mcp:
+    servers:
+      tracker:
+        command: [python3, tracker_server.py, --data, tracker-data]
+        tools: [log_experiment, list_experiments]
+        safeToRepeat: [list_experiments]
+
+approval: [publish_report]
+
+budgets:
+  maxSteps: 12
+  maxTokens: 200000
+  toolTimeoutSeconds: 60
+  maxRetriesPerTool: 2
+  retryBackoffMillis: [500, 2000]
+  approvalPollMillis: 1000
+
+llm:
+  provider: gemini
+  # Model names change often: check the current list in Google AI Studio.
+  model: gemini-2.5-flash
