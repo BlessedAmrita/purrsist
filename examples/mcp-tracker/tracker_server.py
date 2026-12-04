@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """A tiny experiment tracker, served over MCP (Model Context Protocol), stdio transport.
 
-It stands in for any real MCP server (MLflow-style trackers, the MATLAB MCP server,
-a ticketing system): something with a side effect that Purrsist does not control.
+It stands in for any real MCP server (an experiment tracker, a ticketing system,
+a database): something with a side effect that Purrsist does not control.
 
 Tools:
   log_experiment    appends one entry to experiments.jsonl  (NOT safe to repeat)

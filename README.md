@@ -251,9 +251,8 @@ What happens when a crash hits during an MCP call:
 
 <p><img src="docs/img/phone-mcp-repeat.png" width="49%" alt="The dashboard asking whether to run an interrupted MCP call again"></p>
 
-The same works for any stdio MCP server, such as MathWorks' MATLAB MCP Core Server: point
-`command` at its binary, run `purrsist tools` to see its tool names, and allow the ones you
-want. (Not tested here; it needs a MATLAB licence.)
+The same works for any stdio MCP server: point `command` at it, run `purrsist tools` to see
+its tool names, and allow the ones you want.
 
 ## Commands
 
